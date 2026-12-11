@@ -1,4 +1,4 @@
-import {parseTencent} from './market.js';
+// 页面调用 Java 的通用通道：每次调用带一个 id，Java 通过 window.portResult 回传结果。
 const callbacks = new Map();
 let sequence = 0;
 
@@ -16,20 +16,14 @@ window.portResult = (id, value) => {
   if (resolve) resolve(value);
 };
 
-export const live = {
-  async read(codes) {
-    const result = [];
-    for (let i = 0; i < codes.length; i += 80) {
-      const batch = codes.slice(i, i + 80);
-      const raw = await call('quotes', batch.join(','));
-      if (raw === null) throw new Error('暂时取不到行情');
-      result.push(...parseTencent(raw, batch));
-    }
-    return result;
-  },
-};
-
 export const speech = {
   speak: (text, created) => call('speak', text, created),
   stop: () => window.AndroidPort.stop(),
+};
+
+export const background = {
+  start: config => call('backgroundStart', config),
+  stop: () => call('backgroundStop'),
+  sync: config => call('backgroundSync', config),
+  state: () => call('backgroundState'),
 };

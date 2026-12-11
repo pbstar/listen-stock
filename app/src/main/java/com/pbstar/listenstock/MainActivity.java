@@ -1,10 +1,14 @@
 package com.pbstar.listenstock;
 
+import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
@@ -19,18 +23,25 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import org.json.JSONObject;
 
 public final class MainActivity extends Activity implements SpeechOutput.Events {
     private static final String HOST = "appassets.androidplatform.net";
-    private final ExecutorService network = Executors.newSingleThreadExecutor();
     private WebView page;
     private SpeechOutput speech;
     private boolean active;
     private final BroadcastReceiver unplugged = new BroadcastReceiver() {
         public void onReceive(Context context, Intent intent) { interrupted("耳机已断开"); }
+    };
+
+    // 后台服务每次更新状态后广播，页面在前台时直接刷新显示。
+    private final BroadcastReceiver states = new BroadcastReceiver() {
+        public void onReceive(Context context, Intent intent) {
+            String state = intent.getStringExtra(ListenService.EXTRA_STATE);
+            if (state != null) {
+                emit("window.portState && window.portState(" + JSONObject.quote(state) + ")");
+            }
+        }
     };
 
     // 两轮之间没有持有音频焦点，仍需在耳机断开后阻止下一轮外放。
@@ -50,6 +61,7 @@ public final class MainActivity extends Activity implements SpeechOutput.Events 
         }
     };
 
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         speech = new SpeechOutput(this, this);
@@ -70,6 +82,9 @@ public final class MainActivity extends Activity implements SpeechOutput.Events 
         IntentFilter routes = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(unplugged, routes, Context.RECEIVER_EXPORTED);
         else registerReceiver(unplugged, routes);
+        IntentFilter stateFilter = new IntentFilter(ListenService.ACTION_STATE);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(states, stateFilter, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(states, stateFilter);
     }
 
     private void configurePage() {
@@ -103,15 +118,6 @@ public final class MainActivity extends Activity implements SpeechOutput.Events 
     }
 
     private final class Bridge {
-        @JavascriptInterface public void quotes(String id, String codes) {
-            network.execute(() -> {
-                String response = null;
-                try { response = QuoteClient.read(codes); } catch (IOException ignored) { }
-                String value = response;
-                runOnUiThread(() -> result(id, value));
-            });
-        }
-
         @JavascriptInterface public void speak(String id, String text, long created) {
             runOnUiThread(() -> {
                 if (active) speech.speak(id, text, created);
@@ -120,6 +126,57 @@ public final class MainActivity extends Activity implements SpeechOutput.Events 
         }
 
         @JavascriptInterface public void stop() { runOnUiThread(() -> speech.stop()); }
+
+        @JavascriptInterface public void backgroundStart(String id, String config) {
+            runOnUiThread(() -> {
+                try {
+                    askNotifications();
+                    startForegroundService(serviceIntent(ListenService.ACTION_START)
+                            .putExtra(ListenService.EXTRA_CONFIG, config));
+                    result(id, "ok");
+                } catch (RuntimeException e) {
+                    result(id, "error");
+                }
+            });
+        }
+
+        @JavascriptInterface public void backgroundStop(String id) {
+            runOnUiThread(() -> {
+                stopService(new Intent(MainActivity.this, ListenService.class));
+                result(id, "ok");
+            });
+        }
+
+        @JavascriptInterface public void backgroundSync(String id, String config) {
+            runOnUiThread(() -> {
+                try {
+                    startService(serviceIntent(ListenService.ACTION_SYNC)
+                            .putExtra(ListenService.EXTRA_CONFIG, config));
+                    result(id, "ok");
+                } catch (RuntimeException e) {
+                    result(id, "error");
+                }
+            });
+        }
+
+        @JavascriptInterface public void backgroundState(String id) {
+            runOnUiThread(() -> {
+                SharedPreferences prefs = getSharedPreferences(ListenService.PREFS, MODE_PRIVATE);
+                boolean running = prefs.getBoolean("running", false) && ListenService.alive();
+                result(id, running ? prefs.getString("state", null) : null);
+            });
+        }
+    }
+
+    private Intent serviceIntent(String action) {
+        return new Intent(this, ListenService.class).setAction(action);
+    }
+
+    private void askNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+        }
     }
 
     private void emit(String script) {
@@ -152,7 +209,7 @@ public final class MainActivity extends Activity implements SpeechOutput.Events 
     @Override protected void onDestroy() {
         getSystemService(AudioManager.class).unregisterAudioDeviceCallback(devices);
         unregisterReceiver(unplugged);
-        network.shutdownNow();
+        unregisterReceiver(states);
         speech.close();
         page.removeJavascriptInterface("AndroidPort");
         page.destroy();

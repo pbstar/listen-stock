@@ -1,6 +1,6 @@
-# 摸鱼听盘 · Android 原型
+# 摸鱼听盘 · 基础架构
 
-首页是一张自选表。顶部一行显示上证、深成和创业板涨跌幅。按沪深代码添加自选，每行可设一个价格或涨跌幅提醒。语音默认关闭，可单次听一轮，也可分别开启每分钟听盘和条件语音。
+Android 外壳（WebView）+ 本地页面 + JS 桥接 + 系统 TTS + 前台服务的最小骨架。页面只演示两件事：播报一句话、启停后台服务。具体业务按文末方式接入。
 
 ## 构建
 
@@ -10,39 +10,49 @@
 ./gradlew :app:assembleDebug :app:lintDebug
 ```
 
-调试包位于 `app/build/outputs/apk/debug/app-debug.apk`。原型面向 Android 9 及以上，使用支持 ES 模块、可选链和 HTML dialog 的 Android System WebView。业务样例仅需 Node.js 22，运行 `npm test` 即可验证，无需安装 npm 依赖。
+调试包位于 `app/build/outputs/apk/debug/app-debug.apk`。原型面向 Android 9 及以上，页面依赖支持 ES 模块的 Android System WebView。
 
-## 休市时演示
-
-1. 在自选页将「腾讯行情」切为「样例行情」。初次进入有一只示例股票和一只三位小数的示例 ETF。样例自选和真实自选分别保存在本机。
-2. 第一帧股价为 9.99 元。为示例股票设置「现价 ≥ 10」，打开「朗读条件提醒」。可以先点「听一轮」。
-3. 点「下一帧」，股价恰好为 10.00 元。页面出现一条文字提醒并清除规则。若已在听盘，提醒在当前短句结束后插播。
-4. 第三帧为 10.02 元，同一条件不会再次提醒。第四帧将样例时钟向前拨过有效期，行内显示旧报价及北京时间，此时点「听一轮」会提示暂无可播报的新报价。
-5. 「停止播报」清除待播队列并关闭两个语音开关。关闭语音后，后续命中的规则仍产生文字提醒。
-
-## 共享模块与平台接口
+## 结构
 
 | 位置 | 职责 |
 | --- | --- |
-| `app/src/main/assets/market.js` | 证券代码、腾讯完整行情解析、样例源、有效期、播词。行情源提供 `read(codes)`，返回代码、名称、价格、涨跌幅及源报价时间。涨跌幅 1 表示 1%，时间用 Unix 毫秒。 |
-| `book.js`、`playback.js` | 用同一份报价驱动显示、规则和播词。缺失、倒序、超过 90 秒或来自未来的报价跳过判断。队列在句间插播、取消或丢弃过期条目。 |
-| `app.js`、`view.js` | 自选页、独立语音开关、前台每 15 秒刷新、本机保存自选顺序与规则。最近十条文字提醒保留在当前会话。 |
-| `port.js`、Android Java 源码 | 本地页面通过桥接读取腾讯 GBK 响应、调用系统 TTS、接收播放结果和系统中断。只加载随包资源。 |
+| `MainActivity.java` | WebView 容器、随包资源加载、JS 桥接、通知权限 |
+| `SpeechOutput.java` | 系统 TTS 封装：音频焦点、逐句完成/失败/中断回调 |
+| `ListenService.java` | 前台服务封装：常驻通知、15 秒周期任务、配置同步、状态广播 |
+| `assets/index.html`、`app.js` | 最小示例页面：语音按钮和后台开关 |
+| `assets/port.js` | 页面调用 Java 的通用通道 |
+| `assets/style.css` | 示例样式 |
 
-后续 iOS 可用 WKWebView 复用这些页面、业务模块和样例。需适配行情请求、语音和生命周期三个接口。行情返回原始报文文本或失败。播放接收文本和请求时间，逐句回报完成、失败、不可用或中断。用户停止时应取消当前播放。系统中断或页面转入后台时通知页面清空队列，回到前台后由用户重新开启语音。
+## 桥接接口
 
-## 语音选型记录
+页面通过 `port.js` 的 `call` 调用 `AndroidPort` 方法：每次调用带一个 id，Java 用 `window.portResult(id, value)` 回传结果。
 
-当前原型接入 Android 系统中文 TTS。它允许用系统引擎直接试听自选和条件提醒，无需在项目里维护云服务。中文音色、是否需要联网和准确度取决于设备安装的引擎。前台是本版的工作范围，锁屏或进入后台时主动停播。音频焦点丢失或收到耳机断开事件时也停播。平台依据见 [TextToSpeech](https://developer.android.com/reference/android/speech/tts/TextToSpeech) 和 [音频焦点](https://developer.android.com/media/optimize/audio-focus)。
+| JS 调用 | Java 方法 | 说明 |
+| --- | --- | --- |
+| `speech.speak(text, created)` | `speak` | 交给系统 TTS，返回 `done` / `error` / `unavailable` / `interrupted` |
+| `speech.stop()` | `stop` | 停止当前播报 |
+| `background.start(config)` | `backgroundStart` | 启动前台服务，`config` 为任意 JSON 字符串 |
+| `background.stop()` | `backgroundStop` | 停止服务 |
+| `background.sync(config)` | `backgroundSync` | 更新服务配置 |
+| `background.state()` | `backgroundState` | 读取最近一次状态，服务未运行返回 `null` |
 
-**验证状态**　自动化样例覆盖报价精度、触线去重、过期与插播顺序。真机听感、实际出声延迟和中断延迟待测。当前选型为原型方案，云端对照取决于真机结果。
+Java 回调页面：
 
-| 真机记录项 | 采集方法 |
-| --- | --- |
-| 设备、系统、引擎和中文音色 | 记录设备型号、Android 和 WebView 版本、系统 TTS 引擎及音色。 |
-| 股票、ETF、负涨幅、持平 | 用两只样例播一轮，记录听者复述的名称、价格和涨跌方向。预期能区别 1.025 元与 1.25 元。 |
-| 点播与插播延迟 | 用 `adb logcat -s ListenStockTTS` 查看请求至引擎开始回调的毫秒数。另用录屏或外部录音测量点击或命中到实际出声的时间，分别记录。 |
-| 中断、锁屏和退后台 | 分别在当前句和两轮间断开耳机、模拟来电、锁屏、切后台，记录停声时刻、是否外放、回前台是否保持静音。 |
-| 弱网与缺中文引擎 | 分别断开行情网络和禁用中文 TTS，检查旧报价、文字提醒与语音状态能否区分这两种失败。 |
+- `window.portResult(id, value)`：桥接调用结果。
+- `window.portState(json)`：服务状态 `{running, ticks, time, status, config}`。
+- `window.portInterrupt(reason)`：音频焦点丢失或耳机断开。
+- `window.portVisibility(visible)`：页面前后台切换；转入后台时页面应停播。
 
-若股票名称或价格错读影响理解，先用同一组报价更换播词试听。若系统中文引擎仍无法满足目标设备，再用同一批播词对照云端的准确性、首句延迟、离线表现、上传文本和费用。
+## 前台服务
+
+`ListenService` 声明为 `dataSync` 类型，`startForeground` 后每 15 秒推进一次周期任务并广播状态，配置和状态存 SharedPreferences。通知常驻，点「停止」结束服务。Android 15 起 `dataSync` 类型每天最多运行 6 小时；Doze 和部分国产系统的后台管理仍可能延迟或中断任务，需要时把应用加入电池优化白名单。
+
+## 语音
+
+使用系统中文 TTS，音色、是否需要联网和准确度取决于设备安装的引擎。播放前申请瞬时音频焦点，逐句回调完成、失败、不可用或中断；音频焦点丢失或耳机断开时停止播报。
+
+## 接入业务
+
+- 行情等网络请求：在页面模块或 Java 侧新增数据源，保持「原始数据 → 统一状态 → 渲染/播报」的分层。
+- 后台任务：在 `ListenService` 的周期任务中替换示例计数逻辑；需要后台播报时，在服务内创建 `SpeechOutput`。
+- 新增桥接方法：在 `MainActivity.Bridge` 中加 `@JavascriptInterface` 方法，并在 `port.js` 中加对应封装。
