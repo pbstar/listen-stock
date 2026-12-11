@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>自选 · 摸鱼看盘</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header><h1>自选</h1><button id="add" class="primary">＋ 添加</button></header>
+    <div id="indices" aria-label="大盘指数"></div>
+    <div class="toolbar">
+      <select id="source" aria-label="行情来源"><option value="live">腾讯行情</option><option value="sample">样例行情</option></select>
+      <button id="refresh">刷新</button><button id="advance" hidden>下一帧</button>
+    </div>
+    <p id="status" role="status"></p>
+    <section id="stocks" aria-label="自选列表"></section>
+    <section class="listen">
+      <header><h2>听盘</h2><button id="once">听一轮</button></header>
+      <label>每分钟播报自选<input id="periodic" type="checkbox" role="switch"></label>
+      <label>朗读条件提醒<input id="alerts" type="checkbox" role="switch"></label>
+      <div class="voice"><span id="voice" role="status">语音已关闭</span><button id="stop">停止播报</button></div>
+    </section>
+    <section id="messages" aria-live="polite" hidden><h2>最近提醒</h2><ul></ul></section>
+  </main>
+  <dialog id="adddialog">
+    <form id="addform"><h2>添加自选</h2>
+      <label>证券代码<input id="code" type="text" maxlength="8" placeholder="如 600000 或 sz000001" required></label>
+      <small id="addhint" role="status"></small>
+      <footer><button type="button" data-close>取消</button><button class="primary">添加</button></footer>
+    </form>
+  </dialog>
+  <dialog id="rulebox">
+    <form id="ruleform"><h2 id="rulename">条件提醒</h2>
+      <label>指标<select id="field"><option value="price">现价（元）</option><option value="change">较昨收涨跌幅（%）</option></select></label>
+      <label>条件<select id="direction"><option value="above">大于等于</option><option value="below">小于等于</option></select></label>
+      <label>阈值<input id="threshold" type="number" step="any" required></label>
+      <small id="rulehint" role="status">首次命中后自动停用</small>
+      <footer><button type="button" id="clear">清除提醒</button><button type="button" data-close>取消</button><button class="primary">保存</button></footer>
+    </form>
+  </dialog>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
