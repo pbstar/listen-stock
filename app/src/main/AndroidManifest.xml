@@ -5,7 +5,7 @@
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
     </queries>
-    <application android:label="摸鱼看盘" android:icon="@mipmap/launcher"
+    <application android:label="摸鱼听盘" android:icon="@mipmap/launcher"
         android:dataExtractionRules="@xml/backup_rules" android:allowBackup="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false">
