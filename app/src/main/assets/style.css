@@ -167,8 +167,6 @@ button.active, .live, .new, nav button:last-child[data-act=add] { color: var(--a
 .titles button { padding: 0; text-align: right; }
 .watch, .sector, .message + .message, .result, label + label { border-top: 1px solid var(--edge); }
 .watch {
-  /* 从右端开始滚动，向右滑时露出左侧的删除按钮。 */
-  direction: rtl;
   display: flex;
   overflow-x: auto;
   overscroll-behavior-x: none;
@@ -176,7 +174,7 @@ button.active, .live, .new, nav button:last-child[data-act=add] { color: var(--a
   scrollbar-width: none;
 }
 .watch::-webkit-scrollbar { display: none; }
-.watch .columns { direction: ltr; flex: 0 0 100%; scroll-snap-align: start; }
+.watch .columns { flex: 0 0 100%; scroll-snap-align: start; }
 .watch .delete { width: 72px; border-radius: 0; color: white; background: var(--up); scroll-snap-align: end; }
 .watch .delete:active { opacity: .8; }
 .speech-status { margin: 0 8px 8px; font-size: 12px; }
