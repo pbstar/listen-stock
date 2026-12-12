@@ -184,6 +184,18 @@ button.active, .live, .new, nav button:last-child[data-act=add] { color: var(--a
   justify-self: end;
 }
 .columns small { margin-top: 3px; font-size: 11px; }
+.monitored { display: flex; align-items: center; gap: 5px; }
+.monitored > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monitor-tag {
+  flex: none;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 17px;
+  font-weight: 500;
+}
 .panel { padding: 14px 16px; }
 .result, label { min-height: 54px; gap: 6px; }
 .result .name { flex: 1; padding: 8px 0; }

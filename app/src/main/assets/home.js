@@ -48,14 +48,17 @@ function watchRow(code) {
   return row;
 }
 
-function watchContent(s, item) {
-  const code = item.code, q = s.quotes[code];
-  const alarms = s.book.alarms.filter(a => a.code === code).length;
-  const hints = [item.large && '大单', item.lock && '封单', alarms && `${alarms} 闹钟`].filter(Boolean);
-  const note = q?.side ? `${q.side} ${amount(q.locked)}` : hints.join(' · ');
-  return `<span class="name">${label(item, q)}<small>${codeText(code)}</small></span>
-    <span class="quote ${tone(q?.pct)}">${price(code, q?.price)}</span>
-    <span><b class="chip ${tone(q?.pct)}">${pct(q?.pct)}</b>${note ? `<small>${note}</small>` : ''}</span>`;
+function watchContent(item, q, hasAlarm) {
+  const code = item.code;
+  const name = label(item, q);
+  const monitored = item.large || item.lock || hasAlarm;
+  const title = monitored ? `<span class="monitored"><span>${name}</span>
+    <span class="monitor-tag" role="img" aria-label="已开启监控">监</span></span>` : name;
+  const color = tone(q?.pct);
+  const note = q?.side ? `<small>${q.side} ${amount(q.locked)}</small>` : '';
+  return `<span class="name">${title}<small>${codeText(code)}</small></span>
+    <span class="quote ${color}">${price(code, q?.price)}</span>
+    <span><b class="chip ${color}">${pct(q?.pct)}</b>${note}</span>`;
 }
 
 // 按代码复用行，刷新和重新排序时让抽屉跟随原标的。
@@ -67,12 +70,13 @@ function updateMine(list, s, order) {
     return;
   }
   list.querySelector('.empty')?.remove();
+  const alarmCodes = new Set(s.book.alarms.map(alarm => alarm.code));
   const existing = new Map();
   for (const row of list.children) existing.set(row.dataset.code, row);
   rows.forEach((item, i) => {
     const row = existing.get(item.code) || watchRow(item.code);
     existing.delete(item.code);
-    row.firstElementChild.innerHTML = watchContent(s, item);
+    row.firstElementChild.innerHTML = watchContent(item, s.quotes[item.code], alarmCodes.has(item.code));
     if (list.children[i] !== row) list.insertBefore(row, list.children[i] || null);
   });
   for (const row of existing.values()) row.remove();
