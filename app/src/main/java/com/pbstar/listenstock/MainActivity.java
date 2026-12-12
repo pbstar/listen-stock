@@ -193,16 +193,20 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         if (inner == enabled) return;
         inner = enabled;
         if (Build.VERSION.SDK_INT < 33) return;
-        if (back == null) back = () -> emit("window.portBack()");
+        if (back == null) back = this::backInPage;
         if (inner) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT, back);
         else getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(back);
     }
 
-    // API 33 起由 setInner 注册系统手势回调。旧系统没有 OnBackInvokedDispatcher。
+    private void backInPage() {
+        emit("window.portBack()");
+    }
+
+    // 部分系统仍会分发旧版返回事件，子页都应先交给页面栈。
     @SuppressLint("GestureBackNavigation")
     @Override public void onBackPressed() {
-        if (Build.VERSION.SDK_INT < 33 && inner) emit("window.portBack()");
+        if (inner) backInPage();
         else super.onBackPressed();
     }
 

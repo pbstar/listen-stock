@@ -14,7 +14,7 @@ const view = {
 const stack = [];
 const offsets = {mine: 0, sectors: 0};
 let state, screen = 'home', code = '', controller, matches, unread, searchId = 0;
-let touchedRow;
+let touchedRow, swipeStart;
 const stocks = () => state.book.stocks;
 const screens = {
   home: () => home(view),
@@ -51,9 +51,10 @@ function show(next, symbol = '', y = 0) {
   code = symbol;
   searchId++;
   if (screen === 'bell') unread = state.book.unread;
-  render();
-  document.documentElement.classList.toggle('detail-page', screen === 'detail');
+  swipeStart = null;
   port.screen(screen);
+  document.documentElement.classList.toggle('detail-page', screen === 'detail');
+  render();
   window.scrollTo(0, y);
   if (screen === 'bell' && unread) port.change('read', '');
 }
@@ -67,6 +68,28 @@ function go(next, symbol) {
 function back() {
   if (stack.length) show(...stack.pop());
 }
+
+// 系统边缘手势接管时会取消触摸，页面只处理完整的单指左滑。
+document.addEventListener('touchstart', event => {
+  swipeStart = null;
+  if (!stack.length || event.touches.length !== 1) return;
+  if (!(event.target instanceof Element) || event.target.closest('.plot, input, select, textarea')) return;
+  const {clientX, clientY} = event.touches[0];
+  swipeStart = {x: clientX, y: clientY, scrollY};
+}, {passive: true});
+
+document.addEventListener('touchcancel', () => { swipeStart = null; }, {passive: true});
+
+document.addEventListener('touchend', event => {
+  const start = swipeStart;
+  swipeStart = null;
+  if (!start || event.touches.length || Math.abs(scrollY - start.scrollY) > 8) return;
+  const end = event.changedTouches[0];
+  const left = start.x - end.clientX;
+  if (left < 64 || left < 2 * Math.abs(end.clientY - start.y)) return;
+  if (event.cancelable) event.preventDefault();
+  back();
+}, {passive: false});
 
 // 行情快照到达时不替换编辑表单，否则会清空草稿并收起输入法。
 function sync() {

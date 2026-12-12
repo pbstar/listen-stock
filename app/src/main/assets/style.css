@@ -103,6 +103,7 @@ section {
 .rise { color: var(--up); --wash: #ffeff2; }
 .fall { color: var(--down); --wash: #e8f7ef; }
 .flat { color: var(--muted); --wash: #f3f4f8; }
+main[data-screen]:not([data-screen="home"]) { min-height: 100vh; touch-action: pan-y pinch-zoom; }
 main[data-screen="home"] {
   display: flex;
   flex-direction: column;
