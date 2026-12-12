@@ -9,15 +9,16 @@ main[data-screen="home"] {
 .brand { padding-left: 10px; }
 .brand h1 { font-size: 20px; margin-left: 8px; white-space: nowrap; }
 .brand i {
-  background: linear-gradient(140deg, #9785ff, var(--accent));
+  background: linear-gradient(135deg, #9182fa, #594ac7);
   color: white;
   border-radius: 11px;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 34px;
   height: 34px;
 }
-.brand i .icon { stroke-width: 2.4; }
+.brand i .icon { width: 78%; height: 78%; stroke-width: 2.1; }
 .badge {
   position: absolute;
   top: 1px;

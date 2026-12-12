@@ -41,7 +41,9 @@ export function lockAmount(q) {
 }
 
 const paths = {
-  mark: 'M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4',
+  // 耳机内的折线沿用 watch-stock 的走势，与 Android 的 quote_mark 保持一致。
+  mark: 'M2 14V12.4A10 10 0 0 1 22 12.4V14 M2 13.5H3Q4 13.5 4 14.5V19.5A1 1 0 0 1 2 19.5Z ' +
+    'M22 13.5H21Q20 13.5 20 14.5V19.5A1 1 0 0 0 22 19.5Z M7.5 15.5L10.65 12.35L12.75 14.45L16.95 10.25',
   speaker: 'M3 9v6h4l5 4V5L7 9H3M16 9a4 4 0 0 1 0 6M18.5 6a8 8 0 0 1 0 12',
   muted: 'M3 9v6h4l5 4V5L7 9H3M16 10l5 5m0-5-5 5',
   bell: 'M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3z M10 20q2 2 4 0',
