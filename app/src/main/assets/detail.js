@@ -6,7 +6,7 @@ function metrics(code, q, data) {
   const items = [
     ['今开', price(code, q.open)], ['最高', price(code, q.high)], ['最低', price(code, q.low)],
     ['昨收', price(code, q.close)], ['成交量（手）', amount(q.volume)], ['成交额', amount(q.amount)],
-    ['昨日同期额', amount(data?.previous)], ['实时额比', data?.ratio == null ? '—' : fixed(data.ratio) + '×'],
+    ['昨日同期额', amount(data?.previous)],
     ['换手率', q.turnover == null ? '—' : fixed(q.turnover) + '%'],
     ['市盈率', fixed(q.pe)], ['总市值', q.cap > 0 ? amount(q.cap) : '—'], ['封单', q.side ? amount(q.locked) : '—'],
   ];
@@ -18,7 +18,6 @@ export function detail(code) {
     `<section class="panel" id="summary"></section>
     <section class="panel" id="chart">正在加载分时…</section>
     <section class="panel metrics" id="metrics"></section>
-    <p>实时额比取相邻三个交易分钟的成交额，与前四个交易日同期有效均值比较。滑动分时图查看分钟数据。</p>
     <button class="wide primary" id="follow" data-code="${code}"></button>`;
 }
 

@@ -15,15 +15,12 @@ main[data-screen="detail"] > header {
 .plot .price { stroke: var(--accent); stroke-width: 1.55; stroke-linejoin: round; }
 .plot circle { fill: var(--accent); }
 .plot .ratio { stroke: var(--muted); stroke-opacity: .8; stroke-dasharray: 4 2; stroke-width: 1.2; }
-.plot .ratio-base { stroke: var(--muted); stroke-opacity: .4; stroke-dasharray: 3 3; }
-.plot .ratio-dot { fill: var(--ink); }
 .plot .cursor { stroke: #8d89bd; stroke-dasharray: 2 2; }
 .plot rect { fill: currentColor; opacity: .64; }
 .plot text { fill: var(--muted); font-size: 10px; }
 .times, .legend, .reading { font-size: 12px; color: var(--muted); }
 .legend { margin: 8px 0 16px; }
-.legend b, .legend em { font-style: normal; font-weight: 500; }
-.legend b::before, .legend em::before {
+.legend::before {
   display: inline-block;
   content: "";
   width: 10px;
@@ -31,5 +28,4 @@ main[data-screen="detail"] > header {
   background: linear-gradient(90deg, var(--up) 40%, transparent 40% 60%, var(--down) 60%);
   margin-right: 5px;
 }
-.legend em::before { background: none; border-top: 2px dashed var(--muted); height: 0; vertical-align: middle; }
 .reading { text-align: center; background: #f6f7fc; border-radius: 9px; padding: 7px 2px; margin: 10px 0 0; }
