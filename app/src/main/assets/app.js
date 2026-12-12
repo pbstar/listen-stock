@@ -1,12 +1,11 @@
 import {port} from './port.js';
-import {el, toast} from './ui.js';
+import {el, field, toast} from './ui.js';
 import {home, updateHome} from './home.js';
 import {detail, openDetail} from './detail.js';
 import {addAlarm, chooseAlarm, pickAlarm, settings, syncSettings} from './settings.js';
-import {confirmRemoval, manage, messages, results, search} from './screens.js';
+import {confirmRemoval, manage, messages, results, search, updateManage} from './screens.js';
 
 const page = el('page');
-const field = id => /** @type {HTMLInputElement} */ (el(id));
 const view = {
   tab: localStorage.getItem('tab') === 'sectors' ? 'sectors' : 'mine',
   mine: localStorage.getItem('mine') || '',
@@ -21,7 +20,7 @@ const screens = {
   home: () => home(view),
   settings: () => settings(state),
   bell: () => messages(state, unread),
-  manage: () => manage(state),
+  manage,
   add: search,
   detail: () => detail(code),
   close: () => confirmRemoval(state, code),
@@ -40,6 +39,7 @@ function render() {
     el('rows').scrollTop = offsets[view.tab];
   }
   if (screen === 'settings') syncSettings(state);
+  if (screen === 'manage') updateManage(state);
   if (screen === 'detail') controller = openDetail(code, state);
   // 首屏恢复和切换首页 Tab 都会走 render，但不会走 show。
   port.screen(screen, screen === 'home' ? view.tab === 'sectors' : !!controller?.sector);
@@ -98,7 +98,7 @@ document.addEventListener('touchend', event => {
 function sync() {
   if (!page.dataset.screen) return render();
   if (screen === 'home') return updateHome(state, view);
-  if (screen === 'manage') return render();
+  if (screen === 'manage') return updateManage(state);
   if (screen === 'detail') controller.update(state);
   if (screen === 'settings') syncSettings(state);
   if (screen === 'bell' && state.book.unread) {

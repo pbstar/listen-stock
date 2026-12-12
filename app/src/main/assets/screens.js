@@ -1,4 +1,4 @@
-import {action, codeText, esc, header, icon, label} from './ui.js';
+import {action, codeText, el, esc, header, icon, label, updateHtml} from './ui.js';
 
 const alerts = {rapid: '快速涨跌', alarm: '价格闹钟', large: '大单监控', lock: '封单监控'};
 
@@ -31,17 +31,21 @@ export function results(rows, stocks) {
   }).join('');
 }
 
-export function manage(s) {
-  const rows = s.book.stocks;
+export function manage() {
   return header('管理自选', '<button class="active" data-act="back">完成</button>') +
-    `<section class="panel">${rows.map((item, i) => `<div class="line result">
+    `<section class="panel"><div id="managed"></div>
+      <button class="wide active" data-act="add">${icon('add')}添加自选</button></section>
+      <p>上移或下移后，首页会恢复自定义顺序。</p>`;
+}
+
+export function updateManage(s) {
+  const rows = s.book.stocks;
+  updateHtml(el('managed'), rows.map((item, i) => `<div class="line result">
       <span class="name">
         ${label(item, s.quotes[item.code])}<small>${codeText(item.code)}</small></span>
       ${action('up', '上移', item.code, i === 0 ? 'disabled' : '')}
       ${action('down', '下移', item.code, i === rows.length - 1 ? 'disabled' : '')}
-      ${action('close', '移除', item.code)}</div>`).join('')}
-      <button class="wide active" data-act="add">${icon('add')}添加自选</button></section>
-      <p>上移或下移后，首页会恢复自定义顺序。</p>`;
+      ${action('close', '移除', item.code)}</div>`).join(''));
 }
 
 export function confirmRemoval(s, code) {

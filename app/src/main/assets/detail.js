@@ -1,6 +1,7 @@
 import {port} from './port.js';
 import {chart, series} from './chart.js';
-import {action, codeText, el, esc, fixed, formatMoney, formatVolume, header, lockAmount, pct, price, tone} from './ui.js';
+import {action, codeText, el, esc, field, fixed, formatMoney, formatVolume, header, lockAmount,
+  pct, price, tone, updateHtml} from './ui.js';
 
 function metrics(code, q, data, live) {
   const items = [
@@ -26,26 +27,26 @@ export function detail(code) {
     <button class="wide primary" data-act="join" id="follow" data-code="${code}"></button>`;
 }
 
-function summary({state: s, code, sector}, q) {
+function summary({state: s, code, sector, failed, stale}, q) {
   const stock = s.book.stocks.find(item => item.code === code);
   const name = q.name || stock?.name || sector?.name || codeText(code);
-  const button = /** @type {HTMLButtonElement} */ (el('follow'));
+  const error = failed ? '详细行情更新失败' : stale ? '分时更新失败' : '';
+  const button = field('follow');
   button.textContent = stock ? '已加入自选' : '加入自选';
   button.disabled = !!stock || !q.name;
   return `<div class="line"><h2>${esc(name)}</h2><small>${codeText(code)}</small></div>
     <div class="ticker ${tone(q.pct)}"><strong>${price(code, q.price)}</strong>${pct(q.pct)}</div>
-    <small>${esc(q.time || '暂无报价')} <span id="detailError"></span></small>
+    <small>${esc(q.time || '暂无报价')} ${error}</small>
     ${sector ? `<p>${esc(sector.name)} · 美股 ${s.usError ? '更新失败' : pct(s.weighted[code])}</p>` : ''}`;
 }
 
 function render(model) {
-  const {state, code, full, data, failed, stale} = model;
+  const {state, code, full, data} = model;
   const live = state.quotes[code];
   const fresh = !full || live?.time >= full.time ? live : full;
   const q = {...full, ...fresh};
-  el('summary').innerHTML = summary(model, q);
-  el('detailError').textContent = failed ? '详细行情更新失败' : stale ? '分时更新失败' : '';
-  el('metrics').innerHTML = metrics(code, q, data, live);
+  updateHtml(el('summary'), summary(model, q));
+  updateHtml(el('metrics'), metrics(code, q, data, live));
   if (data && model.lastClose !== q.close) {
     chart(el('chart'), data, code, q.close);
     model.lastClose = q.close;

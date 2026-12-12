@@ -1,22 +1,24 @@
-import {action, codeText, el, esc, icon, label, lockAmount, pct, price, tone} from './ui.js';
+import {action, codeText, el, esc, icon, label, lockAmount, pct, price, tone, updateHtml} from './ui.js';
 
 function masthead(s) {
   const unread = s.book.unread;
   const badge = unread ? `<b class="badge">${unread > 99 ? '99+' : unread}</b>` : '';
   const speaking = s.book.voice;
-  const status = s.cnError ? '更新失败' : s.cnSession;
   return `<header class="brand"><i>${icon('mark')}</i><h1>摸鱼听盘</h1>
     <button data-act="voice" role="switch" aria-label="语音播报" aria-checked="${speaking}" class="${speaking ? 'active' : ''}">
       ${icon(speaking ? 'speaker' : 'muted')}</button>
     <button data-act="bell" aria-label="消息，${unread} 条未读">${icon('bell')}${badge}</button>
     ${action('settings', '设置')}</header>
-    ${speaking && s.speechStatus ? `<p class="speech-status">${esc(s.speechStatus)}</p>` : ''}
-    <section class="market">
-      <div class="line"><h2>大盘</h2><button data-act="refresh" class="stamp">
-        <span class="${s.open && !s.cnError ? 'live' : ''}">${status}</span>${s.cnTime || (s.cnError ? '点此重试' : '正在更新')}${icon('refresh')}
-      </button></div>
-      <div class="indices">${s.catalog.indices.map(item => index(item, s.quotes[item.code])).join('')}</div>
-    </section>`;
+    ${speaking && s.speechStatus ? `<p class="speech-status">${esc(s.speechStatus)}</p>` : ''}`;
+}
+
+function market(s) {
+  const status = s.cnError ? '更新失败' : s.cnSession;
+  const time = s.cnTime || (s.cnError ? '点此重试' : '正在更新');
+  return `<div class="line"><h2>大盘</h2><button data-act="refresh" class="stamp">
+    <span class="${s.open && !s.cnError ? 'live' : ''}">${status}</span>${time}${icon('refresh')}
+    </button></div>
+    <div class="indices">${s.catalog.indices.map(item => index(item, s.quotes[item.code])).join('')}</div>`;
 }
 
 function index({name, code}, q) {
@@ -40,12 +42,17 @@ function sort(key, title, order) {
     ${title} ${arrow}</button>`;
 }
 
-function watchRow(code) {
+function createRow(code, mine) {
+  const button = document.createElement('button');
+  button.className = mine ? 'columns' : 'columns sector';
+  button.dataset.code = code;
+  button.dataset.act = 'detail';
+  if (!mine) return button;
   const row = document.createElement('div');
   row.className = 'watch';
   row.dataset.code = code;
-  row.innerHTML = `<button class="columns" data-act="detail" data-code="${code}"></button>
-    <button class="delete" data-act="close" data-code="${code}">删除</button>`;
+  row.innerHTML = `<button class="delete" data-act="close" data-code="${code}">删除</button>`;
+  row.prepend(button);
   return row;
 }
 
@@ -59,10 +66,19 @@ function watchContent(item, q) {
     <span class="change"><b class="chip ${color}">${pct(q?.pct)}</b>${note}</span>`;
 }
 
-// 按代码复用行，刷新和重新排序时让抽屉跟随原标的。
-function updateMine(list, s, order) {
-  const rows = sorted(s.book.stocks, order, item => s.quotes[item.code]?.pct);
+function sectorContent({name, cn}, s) {
+  const change = value => `<b class="${tone(value)}">${pct(value)}</b>`;
+  return `<span class="name">${esc(name)}<small>${codeText(cn)}</small></span>
+    ${change(s.quotes[cn]?.pct)}${change(s.weighted[cn])}`;
+}
+
+// 两个列表均按代码复用节点，排序时抽屉跟随原标的。
+function updateRows(list, s, view) {
+  const mine = view.tab === 'mine', order = view[view.tab];
+  const rows = mine ? sorted(s.book.stocks, order, item => s.quotes[item.code]?.pct) :
+    sorted(s.catalog.sectors, order, item => order.startsWith('us') ? s.weighted[item.cn] : s.quotes[item.cn]?.pct);
   if (!rows.length) {
+    if (list.querySelector('.empty')) return;
     list.innerHTML = `<div class="empty">还没有自选标的
       <button class="primary" data-act="add">${icon('add')}添加自选</button></div>`;
     return;
@@ -71,21 +87,14 @@ function updateMine(list, s, order) {
   const existing = new Map();
   for (const row of list.children) existing.set(row.dataset.code, row);
   rows.forEach((item, i) => {
-    const row = existing.get(item.code) || watchRow(item.code);
-    existing.delete(item.code);
-    row.firstElementChild.innerHTML = watchContent(item, s.quotes[item.code]);
+    const code = mine ? item.code : item.cn;
+    const row = existing.get(code) || createRow(code, mine);
+    existing.delete(code);
+    if (mine) updateHtml(row.firstElementChild, watchContent(item, s.quotes[code]));
+    else updateHtml(row, sectorContent(item, s));
     if (list.children[i] !== row) list.insertBefore(row, list.children[i] || null);
   });
   for (const row of existing.values()) row.remove();
-}
-
-function sectors(s, order) {
-  const read = item => order.startsWith('us') ? s.weighted[item.cn] : s.quotes[item.cn]?.pct;
-  const rows = sorted(s.catalog.sectors, order, read);
-  return rows.map(({name, cn}) => `<button class="columns sector" data-act="detail" data-code="${cn}">
-      <span class="name">${esc(name)}<small>${codeText(cn)}</small></span>
-      <b class="${tone(s.quotes[cn]?.pct)}">${pct(s.quotes[cn]?.pct)}</b>
-      <b class="${tone(s.weighted[cn])}">${pct(s.weighted[cn])}</b></button>`).join('');
 }
 
 function sessions(s) {
@@ -107,7 +116,8 @@ function listHeader(s, view) {
 
 export function home(view) {
   const mineTab = view.tab === 'mine';
-  return `<div id="overview"></div><section class="list">
+  return `<div id="overview"><div id="masthead"></div><section class="market" id="market"></section></div>
+    <section class="list">
     <nav><button data-act="mine" aria-pressed="${mineTab}">自选</button>
       <button data-act="sectors" aria-pressed="${!mineTab}">板块</button>
       ${mineTab ? action('manage', '管理与排序') + action('add', '添加自选') :
@@ -118,13 +128,10 @@ export function home(view) {
   </section>`;
 }
 
-// 行情刷新时保留滚动容器，避免打断手指滑动和惯性滚动。
 export function updateHome(s, view) {
-  el('overview').innerHTML = masthead(s);
-  el('listHeader').innerHTML = listHeader(s, view);
-  if (view.tab === 'mine') updateMine(el('rows'), s, view.mine);
-  else {
-    el('sessions').innerHTML = sessions(s);
-    el('rows').innerHTML = sectors(s, view.sectors);
-  }
+  updateHtml(el('masthead'), masthead(s));
+  updateHtml(el('market'), market(s));
+  updateHtml(el('listHeader'), listHeader(s, view));
+  if (view.tab === 'sectors') updateHtml(el('sessions'), sessions(s));
+  updateRows(el('rows'), s, view);
 }

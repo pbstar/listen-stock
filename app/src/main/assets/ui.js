@@ -1,4 +1,14 @@
 export const el = id => document.getElementById(id);
+export const field = id => /** @type {HTMLButtonElement | HTMLInputElement} */ (el(id));
+
+// 仅用于完全由行情生成的内容块。未变化时保留原节点，避免打断点击或滑动。
+const markup = new WeakMap();
+export function updateHtml(node, html) {
+  if (markup.get(node) === html) return;
+  node.innerHTML = html;
+  markup.set(node, html);
+}
+
 export const esc = value => String(value ?? '').replace(/&/g, '&amp;')
   .replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 export const tone = n => n > 0 ? 'rise' : n < 0 ? 'fall' : 'flat';
@@ -8,7 +18,6 @@ export const decimals = code => /^(sh5|sz1)/.test(code) ? 3 : 2;
 export const price = (code, v) => v > 0 ? fixed(v, decimals(code)) : '—';
 export const label = (stock, q) => esc(q?.name || stock.name || stock.code);
 export const codeText = code => code.toUpperCase();
-export const checked = v => v ? 'checked' : '';
 
 // 与 watch-stock 一致，成交量以手计，金额以元计，两者保留的小数位不同。
 const moneySteps = [[1e12, '万亿', 2], [1e8, '亿', 1], [1e4, '万', 0]];

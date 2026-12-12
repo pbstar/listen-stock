@@ -1,32 +1,28 @@
-import {action, checked, codeText, decimals, el, esc, header, icon, label, price, toast} from './ui.js';
+import {action, codeText, decimals, el, esc, field, header, icon, label, price, toast, updateHtml} from './ui.js';
 
 const groups = {indices: '大盘', sectors: '板块', mine: '自选'};
-const options = {large: '大单监控', lock: '封单监控'};
 const directions = [{value: 'above', title: '涨至'}, {value: 'below', title: '跌至'}];
-const field = id => /** @type {HTMLButtonElement | HTMLInputElement} */ (el(id));
 const pickerDialog = () => /** @type {HTMLDialogElement} */ (el('alarmPicker'));
 
-function option(key, item, title, prefs, hint = '') {
+function option(key, item, title, hint = '') {
   return `<label class="line">
     <span>${title}${hint ? `<small>${hint}</small>` : ''}</span>
-    <input type="checkbox" data-group="${key}" data-option="${item}" ${checked(prefs[item])}>
+    <input type="checkbox" data-group="${key}" data-option="${item}">
   </label>`;
 }
 
 function monitorPanel(s, key) {
-  const prefs = s.book.monitor[key];
   const hint = `近 1 分钟涨跌达到 ${s.thresholds[key]}%`;
-  const mine = key === 'mine';
+  const extra = key === 'mine' ? option(key, 'large', '大单监控') + option(key, 'lock', '封单监控') +
+    option(key, 'alarm', '价格闹钟', '<span id="alarmStatus"></span>') : '';
   return `<section class="panel monitor">
     <label class="line"><h2>${groups[key]}</h2>
-      <input type="checkbox" role="switch" data-group="${key}" data-option="enabled" ${checked(prefs.enabled)}>
+      <input type="checkbox" role="switch" data-group="${key}" data-option="enabled">
     </label>
-    <fieldset id="${key}Options" aria-label="${groups[key]}监控" ${prefs.enabled ? '' : 'disabled'}>
-      ${option(key, 'rapid', '快速涨跌', prefs, hint)}
-      ${mine ? Object.entries(options).map(([item, title]) => option(key, item, title, prefs)).join('') : ''}
-      ${mine ? option(key, 'alarm', '价格闹钟', prefs, '<span id="alarmStatus"></span>') : ''}
+    <fieldset id="${key}Options" aria-label="${groups[key]}监控">
+      ${option(key, 'rapid', '快速涨跌', hint)}${extra}
     </fieldset>
-    ${mine ? `<div class="alarms">${alarmForm(s)}<div id="alarms"></div></div>` : ''}
+    ${key === 'mine' ? `<div class="alarms">${alarmForm(s)}<div id="alarms"></div></div>` : ''}
   </section>`;
 }
 
@@ -88,6 +84,7 @@ export function chooseAlarm(s, value) {
 }
 
 function alarmList(s) {
+  if (!s.book.alarms.length) return '';
   const stocks = new Map(s.book.stocks.map(item => [item.code, item]));
   return s.book.alarms.map(a => {
     const name = label(stocks.get(a.code), s.quotes[a.code]);
@@ -125,7 +122,7 @@ export function syncSettings(s) {
   const count = s.book.alarms.length;
   el('alarmStatus').textContent = active ? `${count} 个待触发 · 到价提醒一次` :
     count ? `已暂停 · 保留 ${count} 个闹钟` : '开启后可添加到价提醒';
-  el('alarms').innerHTML = alarmList(s);
+  updateHtml(el('alarms'), alarmList(s));
   updatePrice(s);
 }
 
