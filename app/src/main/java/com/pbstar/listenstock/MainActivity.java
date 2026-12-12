@@ -5,15 +5,18 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 import java.io.ByteArrayInputStream;
@@ -39,19 +42,31 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         super.onCreate(saved);
         engine = ((ListenApp) getApplication()).engine;
         page = new WebView(this);
-        page.setOnApplyWindowInsetsListener((v, insets) -> {
-            v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
-            return insets;
-        });
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
                 | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         getWindow().setStatusBarColor(0xfff6f7fc);
         getWindow().setNavigationBarColor(0xfff6f7fc);
         configurePage();
-        setContentView(page);
+        setContentView(pageContainer());
         page.loadUrl("https://" + HOST + "/index.html");
         askNotifications();
+    }
+
+    private View pageContainer() {
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(0xfff6f7fc);
+        root.addView(page);
+        // 让外层布局缩小 WebView 的实际可视区域，网页滚动时也不会进入状态栏。
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            root.setOnApplyWindowInsetsListener((view, insets) -> {
+                Insets safe = insets.getInsets(WindowInsets.Type.systemBars()
+                        | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        }
+        return root;
     }
 
     @SuppressLint("SetJavaScriptEnabled")
