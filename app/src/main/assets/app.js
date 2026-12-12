@@ -139,9 +139,7 @@ async function join(symbol) {
 
 async function remove(symbol) {
   if (!await change('stocks', stocks().filter(item => item.code !== symbol))) return;
-  if (screen !== 'close') return;
-  if (stack[stack.length - 1]?.[0] === 'edit') stack.pop();
-  back();
+  if (screen === 'close') back();
 }
 
 function move(symbol, delta) {

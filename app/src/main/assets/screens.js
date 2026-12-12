@@ -94,6 +94,5 @@ export function edit(s, code) {
     <form class="line" id="alarmForm"><select id="direction" aria-label="方向">
       <option value="above">涨至</option><option value="below">跌至</option></select>
       <input id="target" inputmode="decimal" aria-label="目标价" placeholder="目标价" required>
-      <button class="primary">添加</button></form><div id="alarms">${alarmList(s, code)}</div></section>
-    <button data-act="close" data-code="${code}" class="danger wide">移除自选</button>`;
+      <button class="primary">添加</button></form><div id="alarms">${alarmList(s, code)}</div></section>`;
 }
