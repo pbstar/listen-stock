@@ -151,15 +151,25 @@ button.active, .live, .new, nav button:last-child[data-act=add] { color: var(--a
   width: 100%;
   border-radius: 0;
 }
-.watch .columns, .watch-head { padding-right: 0; width: calc(100% - 40px); }
 .columns > :first-child, .name { text-align: left; }
 .name { min-width: 0; overflow-wrap: anywhere; font-size: 15px; font-weight: 550; }
 .titles, .titles button { color: var(--muted); font-size: 12px; font-weight: 400; }
 .titles button { padding: 0; text-align: right; }
 .note { margin: 0 16px 10px; font-size: 12px; }
 .watch, .sector, .message + .message, .result, label + label { border-top: 1px solid var(--edge); }
-.watch > button:last-child { width: 40px; padding: 0; color: var(--muted); }
-.watch .icon { width: 17px; }
+.watch {
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-x: none;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.watch::-webkit-scrollbar { display: none; }
+.watch .columns { flex: 0 0 100%; scroll-snap-align: start; }
+.drawer { display: flex; flex: none; scroll-snap-align: end; }
+.drawer button { width: 72px; border-radius: 0; font-size: 14px; color: white; background: var(--accent); }
+.drawer button[data-act=close] { background: var(--up); }
+.drawer button:active { opacity: .8; }
 .watch .columns, .sector { min-height: 68px; padding-block: 9px; }
 .quote, .sector b { font-size: 16px; font-weight: 550; }
 .chip {

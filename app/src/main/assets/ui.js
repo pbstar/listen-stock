@@ -23,7 +23,6 @@ const paths = {
   back: 'M19 12H5m6-6-6 6 6 6',
   add: 'M12 5v14M5 12h14',
   manage: 'M4 6h16M4 12h11M4 18h7m5-1 2 2 4-5',
-  edit: 'M4 20h4L20 8l-4-4L4 16z M14 6l4 4',
   up: 'M6 15l6-6 6 6',
   down: 'M6 9l6 6 6-6',
   refresh: 'M20 10A8 8 0 1 0 19 16M20 4v6h-6',

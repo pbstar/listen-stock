@@ -36,24 +36,46 @@ function sort(key, title, order) {
     ${title} ${arrow}</button>`;
 }
 
-function watchRow(s, item) {
+function watchRow(code) {
+  const row = document.createElement('div');
+  row.className = 'watch';
+  row.dataset.code = code;
+  row.innerHTML = `<button class="columns" data-act="detail" data-code="${code}"></button>
+    <div class="drawer">
+      <button data-act="edit" data-code="${code}">监控</button>
+      <button data-act="close" data-code="${code}">移除</button>
+    </div>`;
+  return row;
+}
+
+function watchContent(s, item) {
   const code = item.code, q = s.quotes[code];
   const alarms = s.book.alarms.filter(a => a.code === code).length;
   const hints = [item.large && '大单', item.lock && '封单', alarms && `${alarms} 闹钟`].filter(Boolean);
   const note = q?.side ? `${q.side} ${amount(q.locked)}` : hints.join(' · ');
-  return `<div class="watch line">
-    <button class="columns" data-act="detail" data-code="${code}">
-      <span class="name">${label(item, q)}<small>${codeText(code)}</small></span>
-      <span class="quote ${tone(q?.pct)}">${price(code, q?.price)}</span>
-      <span><b class="chip ${tone(q?.pct)}">${pct(q?.pct)}</b>${note ? `<small>${note}</small>` : ''}</span>
-    </button>${action('edit', '编辑与监控', code)}</div>`;
+  return `<span class="name">${label(item, q)}<small>${codeText(code)}</small></span>
+    <span class="quote ${tone(q?.pct)}">${price(code, q?.price)}</span>
+    <span><b class="chip ${tone(q?.pct)}">${pct(q?.pct)}</b>${note ? `<small>${note}</small>` : ''}</span>`;
 }
 
-function mine(s, order) {
+// 按代码复用行，刷新和重新排序时让抽屉跟随原标的。
+function updateMine(list, s, order) {
   const rows = sorted(s.book.stocks, order, item => s.quotes[item.code]?.pct);
-  if (!rows.length) return `<div class="empty">还没有自选标的
-    <button class="primary" data-act="add">${icon('add')}添加自选</button></div>`;
-  return rows.map(item => watchRow(s, item)).join('');
+  if (!rows.length) {
+    list.innerHTML = `<div class="empty">还没有自选标的
+      <button class="primary" data-act="add">${icon('add')}添加自选</button></div>`;
+    return;
+  }
+  list.querySelector('.empty')?.remove();
+  const existing = new Map();
+  for (const row of list.children) existing.set(row.dataset.code, row);
+  rows.forEach((item, i) => {
+    const row = existing.get(item.code) || watchRow(item.code);
+    existing.delete(item.code);
+    row.firstElementChild.innerHTML = watchContent(s, item);
+    if (list.children[i] !== row) list.insertBefore(row, list.children[i] || null);
+  });
+  for (const row of existing.values()) row.remove();
 }
 
 function sectors(s, order) {
@@ -68,7 +90,7 @@ function sectors(s, order) {
 function listHeader(s, view) {
   if (view.tab === 'mine') {
     if (!s.book.stocks.length) return '';
-    return `<div class="columns titles watch-head"><span>名称 / 代码</span><span>现价</span>
+    return `<div class="columns titles"><span>名称 / 代码</span><span>现价</span>
       ${sort('mine', '涨跌幅', view.mine)}</div>`;
   }
   const info = s.usError ? '更新失败' : s.session;
@@ -93,5 +115,6 @@ export function home(view) {
 export function updateHome(s, view) {
   el('overview').innerHTML = masthead(s);
   el('listHeader').innerHTML = listHeader(s, view);
-  el('rows').innerHTML = view.tab === 'mine' ? mine(s, view.mine) : sectors(s, view.sectors);
+  if (view.tab === 'mine') updateMine(el('rows'), s, view.mine);
+  else el('rows').innerHTML = sectors(s, view.sectors);
 }

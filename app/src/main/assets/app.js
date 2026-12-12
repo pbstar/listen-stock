@@ -14,6 +14,7 @@ const view = {
 const stack = [];
 const offsets = {mine: 0, sectors: 0};
 let state, screen = 'home', code = '', controller, matches, unread, searchId = 0;
+let touchedRow;
 const stocks = () => state.book.stocks;
 const screens = {
   home: () => home(view),
@@ -29,6 +30,7 @@ const screens = {
 function render() {
   controller?.close();
   controller = null;
+  touchedRow = null;
   const rows = el('rows');
   if (rows) offsets[rows.dataset.tab] = rows.scrollTop;
   page.dataset.screen = screen;
@@ -140,10 +142,22 @@ const actions = {
   refresh: () => { port.refresh(); controller?.refresh(); toast('正在更新行情'); },
 };
 
+page.addEventListener('pointerdown', event => {
+  if (screen !== 'home' || view.tab !== 'mine' || !(event.target instanceof Element)) return;
+  const current = event.target.closest('.watch');
+  if (touchedRow && touchedRow !== current) touchedRow.scrollLeft = 0;
+  touchedRow = current;
+});
+
 page.addEventListener('click', event => {
   if (!(event.target instanceof Element)) return;
   const button = event.target.closest('button[data-act]');
   if (!(button instanceof HTMLButtonElement)) return;
+  const row = button.closest('.watch');
+  if (row?.scrollLeft && button.matches('.columns')) {
+    row.scrollLeft = 0;
+    return;
+  }
   const {act, code: symbol} = button.dataset;
   if (actions[act]) actions[act](symbol);
   else go(act, symbol);
