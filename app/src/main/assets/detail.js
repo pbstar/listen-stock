@@ -72,7 +72,7 @@ async function minutes(model) {
   model.plotting = false;
   if (!model.active) return;
   model.stale = !raw;
-  if (raw) model.data = series(raw, model.state.date);
+  if (raw) model.data = series(raw);
   model.lastClose = NaN;
   if (!model.data) el('chart').textContent = model.stale ? '分时获取失败，点右上角重试' : '暂无分时数据';
   render(model);

@@ -18,7 +18,7 @@ function parseDay(day) {
 // 用累计额求相邻三个交易分钟的增量，午休两侧也是相邻的交易分钟。
 function windowAmount(day, i) {
   const before = i < 2 ? 0 : day[i - 2]?.amount;
-  const end = day[i + 1]?.amount;
+  const end = day[Math.min(i + 1, slots.length - 1)]?.amount;
   return before >= 0 && end >= before ? end - before : null;
 }
 
@@ -30,14 +30,24 @@ function relative(days, i) {
   return total > 0 ? current * samples.length / total : null;
 }
 
-export function series(raw, date) {
-  const rows = raw.filter(d => /^\d{8}$/.test(d.date) && Array.isArray(d.data)).slice(0, 5);
-  const days = rows.map(parseDay);
-  const index = days.findIndex(day => day.some(Boolean));
-  if (index < 0) return null;
-  const day = days[index];
-  const stamp = String(rows[index].date).replace(/^(....)(..)(..)$/, '$1-$2-$3');
-  const current = index === 0 && stamp === date;
+// 跳过盘前空白日期，以图上交易日为基准取前四个有效交易日。
+function tradingDays(raw) {
+  const days = [];
+  for (const row of raw) {
+    if (!/^\d{8}$/.test(row.date) || !Array.isArray(row.data)) continue;
+    const day = parseDay(row);
+    if (day.some(Boolean)) days.push({date: row.date, day});
+    if (days.length === 5) break;
+  }
+  return days;
+}
+
+export function series(raw) {
+  const rows = tradingDays(raw);
+  if (!rows.length) return null;
+  const days = rows.map(row => row.day);
+  const day = days[0];
+  const stamp = String(rows[0].date).replace(/^(....)(..)(..)$/, '$1-$2-$3');
   let prev = null, last = 0, previous = null, latestAverage = 0;
   day.forEach((p, i) => {
     if (!p) return;
@@ -49,7 +59,6 @@ export function series(raw, date) {
     }
     prev = p;
     last = i;
-    if (!current) return;
     if (p.amount > 0) previous = days[1]?.[i]?.amount;
     p.ratio = relative(days, i);
   });

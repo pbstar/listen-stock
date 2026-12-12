@@ -70,21 +70,24 @@ final class MarketFeed {
         return rows;
     }
 
-    // 仅使用本轮有行情且有市值的成分，按剩余总市值归一化。
+    // 仅使用本轮有行情且有市值的成分，按市值平方根加权，降低超大市值公司的影响。
     private JSONObject weighted(JSONObject quotes) throws JSONException {
         JSONArray sectors = catalog.getJSONArray("sectors");
         JSONObject result = new JSONObject();
         for (int i = 0; i < sectors.length(); i++) {
             JSONObject sector = sectors.getJSONObject(i);
             JSONArray symbols = sector.getJSONArray("us");
-            double sum = 0, cap = 0;
+            double sum = 0, totalWeight = 0;
             for (int j = 0; j < symbols.length(); j++) {
                 JSONObject q = quotes.optJSONObject(symbols.getString(j));
                 if (q == null) continue;
-                cap += q.getDouble("cap");
-                sum += q.getDouble("pct") * q.getDouble("cap");
+                double weight = Math.sqrt(q.getDouble("cap"));
+                totalWeight += weight;
+                sum += q.getDouble("pct") * weight;
             }
-            if (cap > 0) result.put(sector.getString("cn"), Math.round(sum * 100 / cap) / 100.0);
+            if (totalWeight > 0) {
+                result.put(sector.getString("cn"), Math.round(sum * 100 / totalWeight) / 100.0);
+            }
         }
         return result;
     }
