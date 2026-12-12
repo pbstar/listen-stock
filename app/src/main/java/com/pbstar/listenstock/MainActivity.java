@@ -31,6 +31,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
     private static final String HOST = "appassets.androidplatform.net";
     private final ExecutorService io = Executors.newFixedThreadPool(3);
     private WebView page;
+    private int defaultOverScroll;
     private MarketEngine engine;
     private boolean inner;
     private boolean ready;
@@ -42,6 +43,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         super.onCreate(saved);
         engine = ((ListenApp) getApplication()).engine;
         page = new WebView(this);
+        defaultOverScroll = page.getOverScrollMode();
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
                 | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         getWindow().setStatusBarColor(0xfff6f7fc);
@@ -122,8 +124,11 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
             });
         }
 
-        @JavascriptInterface public void inner(boolean enabled) {
-            runOnUiThread(() -> setInner(enabled));
+        @JavascriptInterface public void screen(String name) {
+            runOnUiThread(() -> {
+                page.setOverScrollMode("detail".equals(name) ? View.OVER_SCROLL_NEVER : defaultOverScroll);
+                setInner(!"home".equals(name));
+            });
         }
 
         @JavascriptInterface public void refresh() {

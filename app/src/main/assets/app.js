@@ -50,7 +50,8 @@ function show(next, symbol = '', y = 0) {
   searchId++;
   if (screen === 'bell') unread = state.book.unread;
   render();
-  port.inner(screen !== 'home');
+  document.documentElement.classList.toggle('detail-page', screen === 'detail');
+  port.screen(screen);
   window.scrollTo(0, y);
   if (screen === 'bell' && unread) port.change('read', '');
 }
