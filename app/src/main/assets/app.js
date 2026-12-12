@@ -55,7 +55,6 @@ function show(next, symbol = '', y = 0) {
   searchId++;
   if (screen === 'bell') unread = state.book.unread;
   swipeStart = null;
-  document.documentElement.classList.toggle('detail-page', screen === 'detail');
   render();
   window.scrollTo(0, y);
   if (screen === 'bell' && unread) port.change('read', '');
