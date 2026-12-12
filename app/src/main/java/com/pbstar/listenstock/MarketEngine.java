@@ -30,7 +30,6 @@ final class MarketEngine {
     private boolean cnBusy, usBusy, repeat;
     private boolean started;
     private String previousSession = "";
-    private boolean previousOpen;
 
     MarketEngine(Context context) {
         this.context = context;
@@ -91,8 +90,7 @@ final class MarketEngine {
         MarketTime now = new MarketTime();
         if (now.open) request(false, now);
         if (listener != null && (!"休市".equals(now.us) || !"休市".equals(previousSession))) request(true, now);
-        if (previousOpen != now.open || !previousSession.equals(now.us)) publish();
-        previousOpen = now.open;
+        if (!now.cnSession.equals(state.optString("cnSession")) || !previousSession.equals(now.us)) publish();
         previousSession = now.us;
         main.postDelayed(tick, 5000);
     }
@@ -139,11 +137,12 @@ final class MarketEngine {
         if (us) usBusy = false;
         else cnBusy = false;
         if (!started) return;
+        MarketTime receivedAt = new MarketTime();
         String key = us ? "us" : "cn";
         try {
             state.put(key + "Error", rows.length() == 0);
             if (rows.length() > 0) {
-                state.put(us ? "weighted" : "quotes", rows).put(key + "Time", now.clock);
+                state.put(us ? "weighted" : "quotes", rows).put(key + "Time", receivedAt.clock);
                 if (!us) process(rows, now);
             }
         } catch (JSONException e) {
@@ -166,7 +165,8 @@ final class MarketEngine {
         if (listener == null) return;
         MarketTime now = new MarketTime();
         try {
-            state.put("open", now.open).put("session", now.us).put("date", now.date)
+            state.put("open", now.open).put("cnSession", now.cnSession)
+                    .put("usSession", now.us).put("date", now.date)
                     .put("speechStatus", announcer == null ? "" : announcer.status);
             listener.changed(state.toString());
         } catch (JSONException e) {

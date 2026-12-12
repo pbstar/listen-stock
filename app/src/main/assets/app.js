@@ -165,6 +165,7 @@ const actions = {
   down: symbol => move(symbol, 1),
   mine: () => { preference('tab', 'mine'); render(); },
   sectors: () => { preference('tab', 'sectors'); render(); },
+  sessions: () => toast(`A股更新 ${state.cnTime || '—'} · 美股更新 ${state.usTime || '—'}`),
   refresh: () => { port.refresh(); controller?.refresh(); toast('正在更新行情'); },
 };
 

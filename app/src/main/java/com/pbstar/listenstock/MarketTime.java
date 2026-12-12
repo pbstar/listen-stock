@@ -16,7 +16,15 @@ final class MarketTime {
     final boolean morningAuction = between(555, 565);
     final boolean auction = morningAuction || between(897, 900);
     final boolean stable = between(572, 689) || between(781, 895);
+    final String cnSession = chinaSession();
     final String us = session(cn.withZoneSameInstant(NEW_YORK));
+
+    private String chinaSession() {
+        if (between(691, 779)) return "午休";
+        if (!open) return "休市";
+        if (auction) return "竞价";
+        return minute < 570 ? "盘前" : "盘中";
+    }
 
     private boolean between(int start, int end) {
         return minute >= start && minute <= end;

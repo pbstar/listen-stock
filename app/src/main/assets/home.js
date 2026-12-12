@@ -3,13 +3,13 @@ import {action, codeText, el, esc, icon, label, lockAmount, pct, price, tone} fr
 function masthead(s) {
   const unread = s.book.unread;
   const badge = unread ? `<b class="badge">${unread > 99 ? '99+' : unread}</b>` : '';
-  const status = s.cnError ? '更新失败' : s.open ? '交易中' : '休市';
+  const status = s.cnError ? '更新失败' : s.cnSession;
   return `<header class="brand"><i>${icon('mark')}</i><h1>摸鱼听盘</h1>
     <button data-act="bell" aria-label="消息，${unread} 条未读">${icon('bell')}${badge}</button>
     ${action('settings', '设置')}</header>
     <section class="market">
       <div class="line"><h2>大盘</h2><button data-act="refresh" class="stamp">
-        <span class="${s.open ? 'live' : ''}">${status}</span>${s.cnTime || (s.cnError ? '点此重试' : '正在更新')}${icon('refresh')}
+        <span class="${s.open && !s.cnError ? 'live' : ''}">${status}</span>${s.cnTime || (s.cnError ? '点此重试' : '正在更新')}${icon('refresh')}
       </button></div>
       <div class="indices">${s.catalog.indices.map(item => index(item, s.quotes[item.code])).join('')}</div>
     </section>`;
@@ -92,16 +92,21 @@ function sectors(s, order) {
       <b class="${tone(s.weighted[cn])}">${pct(s.weighted[cn])}</b></button>`).join('');
 }
 
+function sessions(s) {
+  const cn = s.cnError ? '更新失败' : s.cnSession;
+  const us = s.usError ? '更新失败' : s.usSession;
+  return `<span>A股 <b class="${s.open && !s.cnError ? 'live' : ''}">${cn}</b></span> ·
+    <span>美股 <b class="${s.usSession !== '休市' && !s.usError ? 'live' : ''}">${us}</b></span>`;
+}
+
 function listHeader(s, view) {
   if (view.tab === 'mine') {
     if (!s.book.stocks.length) return '';
     return `<div class="columns titles"><span>名称 / 代码</span><span>现价</span>
       ${sort('mine', '涨跌幅', view.mine)}</div>`;
   }
-  const info = s.usError ? '更新失败' : s.session;
   return `<div class="columns titles"><span>板块</span>${sort('cn', 'A 股', view.sectors)}
-    ${sort('us', '美股', view.sectors)}</div>
-    <div class="note">A 股 · ${s.open ? '盘中' : '休市'}　 美股 · ${info} ${s.usTime || ''}</div>`;
+    ${sort('us', '美股', view.sectors)}</div>`;
 }
 
 export function home(view) {
@@ -109,7 +114,8 @@ export function home(view) {
   return `<div id="overview"></div><section class="list">
     <nav><button data-act="mine" aria-pressed="${mineTab}">自选</button>
       <button data-act="sectors" aria-pressed="${!mineTab}">板块</button>
-      <span></span>${mineTab ? action('manage', '管理与排序') + action('add', '添加自选') : ''}
+      <span></span>${mineTab ? action('manage', '管理与排序') + action('add', '添加自选') :
+        '<button id="sessions" data-act="sessions" title="查看行情更新时间"></button>'}
     </nav>
     <div id="listHeader"></div>
     <div id="rows" data-tab="${view.tab}" aria-label="${mineTab ? '自选' : '板块'}列表"></div>
@@ -121,5 +127,8 @@ export function updateHome(s, view) {
   el('overview').innerHTML = masthead(s);
   el('listHeader').innerHTML = listHeader(s, view);
   if (view.tab === 'mine') updateMine(el('rows'), s, view.mine);
-  else el('rows').innerHTML = sectors(s, view.sectors);
+  else {
+    el('sessions').innerHTML = sessions(s);
+    el('rows').innerHTML = sectors(s, view.sectors);
+  }
 }
