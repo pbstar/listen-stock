@@ -20,11 +20,12 @@ final class MarketApi {
     private static final Pattern SINA = Pattern.compile("hq_str_(\\w+)=\"([^\"]+)\"");
     private static final Pattern TENCENT = Pattern.compile("v_(\\w+)=\"([^\"]+)\"");
     private static final Pattern SUGGEST = Pattern.compile("suggestvalue=\"([^\"]*)\"");
+    private static final Pattern CODE = Pattern.compile("(sh|sz|bj)[0-9]{6}");
     private static final String SEARCH = "https://suggest3.sinajs.cn/suggest/"
             + "type=11,12,13,14,15,21,22,23,24,25,31,32,33,34,35&key=";
 
     static boolean valid(String code) {
-        return code != null && code.matches("(sh|sz|bj)[0-9]{6}");
+        return code != null && CODE.matcher(code).matches();
     }
 
     private static String get(String url, String charset) throws IOException {
@@ -98,8 +99,9 @@ final class MarketApi {
 
     private static JSONObject base(String name, double price, double close, String time)
             throws JSONException {
-        if (price <= 0) price = close;
-        return new JSONObject().put("name", name).put("price", price).put("close", close)
+        boolean traded = price > 0;
+        if (!traded) price = close;
+        return new JSONObject().put("name", name).put("price", price).put("close", close).put("traded", traded)
                 .put("pct", Math.round((price - close) * 10000 / close) / 100.0).put("time", time);
     }
 
@@ -107,7 +109,7 @@ final class MarketApi {
         if (f.length < 46 || f[1].isEmpty() || number(f[4]) <= 0) return null;
         String t = f[30].replaceFirst("^(....)(..)(..)(..)(..)(..)$", "$1-$2-$3 $4:$5:$6");
         JSONObject q = base(f[1], number(f[3]), number(f[4]), t)
-                .put("traded", number(f[3]) > 0).put("open", number(f[5])).put("volume", number(f[6]))
+                .put("open", number(f[5])).put("volume", number(f[6]))
                 .put("high", number(f[33])).put("low", number(f[34]))
                 .put("amount", number(f[37]) * 10000).put("cap", number(f[45]) * 1e8);
         if (!f[38].isEmpty()) q.put("turnover", number(f[38]));
@@ -118,13 +120,14 @@ final class MarketApi {
     private static JSONObject china(String[] f, String code) throws JSONException {
         if (f.length < 32 || f[0].isEmpty() || number(f[2]) <= 0 || f[30].isEmpty()) return null;
         JSONObject q = base(f[0], number(f[3]), number(f[2]), f[30] + " " + f[31])
-                .put("amount", number(f[9])).put("traded", number(f[3]) > 0);
+                .put("amount", number(f[9]));
         double bid = number(f[6]), ask = number(f[7]);
         double buy = number(f[10]), sell = number(f[20]);
         if (bid == ask || (buy == 0 && sell == 0)) return q;
-        double limit = code.startsWith("bj") ? 30 : code.matches("(sz30|sh68).*") ? 20 : 10;
+        boolean widerLimit = code.startsWith("sz30") || code.startsWith("sh68");
+        double limit = code.startsWith("bj") ? 30 : widerLimit ? 20 : 10;
         double pct = q.getDouble("pct");
-        boolean limited = !f[0].matches("^[NC].*");
+        boolean limited = !f[0].startsWith("N") && !f[0].startsWith("C");
         boolean up = limited && pct >= limit - 0.1 && sell == 0 && ask == 0;
         boolean down = limited && pct <= -limit + 0.1 && buy == 0 && bid == 0;
         return q.put("side", up ? "涨停" : down ? "跌停" : "")

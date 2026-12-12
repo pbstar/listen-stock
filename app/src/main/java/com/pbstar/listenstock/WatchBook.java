@@ -2,6 +2,7 @@ package com.pbstar.listenstock;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import org.json.JSONArray;
@@ -11,6 +12,7 @@ import org.json.JSONObject;
 // 自选、闹钟和消息只在主线程修改。按操作提交，避免页面编辑时把后台已触发的闹钟写回。
 final class WatchBook {
     private final SharedPreferences prefs;
+    private Set<String> codes;
     final JSONObject data;
 
     WatchBook(Context context) {
@@ -19,6 +21,9 @@ final class WatchBook {
             String initial = "{\"stocks\":[{\"code\":\"sh000001\",\"name\":\"上证指数\"}],"
                     + "\"voice\":false,\"alarms\":[],\"messages\":[],\"unread\":0}";
             data = new JSONObject(prefs.getString("book", initial));
+            Set<String> stored = new LinkedHashSet<>();
+            for (int i = 0; i < stocks().length(); i++) stored.add(stocks().getJSONObject(i).getString("code"));
+            codes = Collections.unmodifiableSet(stored);
             if (!data.has("monitor")) migrate();
         } catch (JSONException e) {
             throw new IllegalStateException(e);
@@ -26,6 +31,7 @@ final class WatchBook {
     }
 
     JSONArray stocks() { return data.optJSONArray("stocks"); }
+    Set<String> codes() { return codes; }
     JSONArray alarms() { return data.optJSONArray("alarms"); }
     boolean voice() { return data.optBoolean("voice"); }
     JSONObject group(String key) { return data.optJSONObject("monitor").optJSONObject(key); }
@@ -74,12 +80,6 @@ final class WatchBook {
         target.put(option, patch.getBoolean("value"));
     }
 
-    Set<String> codes() {
-        Set<String> codes = new LinkedHashSet<>();
-        for (int i = 0; i < stocks().length(); i++) codes.add(stocks().optJSONObject(i).optString("code"));
-        return codes;
-    }
-
     void change(String action, String json) throws JSONException {
         switch (action) {
             case "stocks":
@@ -115,6 +115,7 @@ final class WatchBook {
             if (!MarketApi.valid(code) || !keep.add(code)) throw new JSONException("代码无效或重复");
         }
         data.put("stocks", next);
+        codes = Collections.unmodifiableSet(keep);
         for (int i = alarms().length() - 1; i >= 0; i--) {
             if (!keep.contains(alarms().getJSONObject(i).getString("code"))) alarms().remove(i);
         }
