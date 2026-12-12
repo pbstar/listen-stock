@@ -188,6 +188,9 @@ button.active, .live, .new, nav button:last-child[data-act=add] { color: var(--a
 .result, label { min-height: 54px; gap: 6px; }
 .result .name { flex: 1; padding: 8px 0; }
 form { margin: 10px 0; gap: 8px; }
+#voiceOptions { margin: 0; padding: 0; border: 0; min-width: 0; }
+#voiceOptions h3:first-child { margin-top: 8px; }
+#voiceOptions:disabled { color: var(--muted); filter: grayscale(1); }
 input:not([type=checkbox]), select { background: #f5f5fb; padding: 0 10px; font-size: 15px; }
 input:not([type=checkbox]) { flex: 1; width: 0; }
 select { flex-shrink: 0; }

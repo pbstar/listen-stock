@@ -15,10 +15,12 @@ export function settings(s) {
     <label class="line"><h2>语音播报</h2>
       <input type="checkbox" role="switch" data-voice="enabled" ${checked(v.enabled)}></label>
     <p id="voiceStatus">${v.enabled ? esc(s.speechStatus) : ''}</p></section>
-    <h3>行情播报 · A 股交易时段每分钟</h3>
-    <section class="panel">${voiceRows(v, contents)}</section>
-    <h3>即时播报 · 监控触发时</h3>
-    <section class="panel">${voiceRows(v, alerts)}</section>
+    <fieldset id="voiceOptions" aria-label="播报内容" ${v.enabled ? '' : 'disabled'}>
+      <h3>行情播报 · A 股交易时段每分钟</h3>
+      <section class="panel">${voiceRows(v, contents)}</section>
+      <h3>即时播报 · 监控触发时</h3>
+      <section class="panel">${voiceRows(v, alerts)}</section>
+    </fieldset>
     <p>左滑自选标的，点「监控」设置提醒。关闭语音后，提醒仍会保存在消息里。</p>`;
 }
 

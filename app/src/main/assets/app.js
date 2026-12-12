@@ -91,6 +91,11 @@ document.addEventListener('touchend', event => {
   back();
 }, {passive: false});
 
+function syncVoice(enabled) {
+  el('voiceOptions').toggleAttribute('disabled', !enabled);
+  el('voiceStatus').textContent = enabled ? state.speechStatus : '';
+}
+
 // 行情快照到达时不替换编辑表单，否则会清空草稿并收起输入法。
 function sync() {
   if (!page.dataset.screen) return render();
@@ -101,7 +106,7 @@ function sync() {
     el('current').textContent = '现价 ' + price(code, state.quotes[code]?.price);
     el('alarms').innerHTML = alarmList(state, code);
   }
-  if (screen === 'settings') el('voiceStatus').textContent = state.book.voice.enabled ? state.speechStatus : '';
+  if (screen === 'settings') syncVoice(state.book.voice.enabled);
   if (screen === 'bell' && state.book.unread) {
     unread += state.book.unread;
     render();
@@ -193,7 +198,11 @@ page.addEventListener('change', async event => {
   if (flag && !await updateStock({[flag]: input.checked})) input.checked = !input.checked;
   if (!voice) return;
   const prefs = {...state.book.voice, [voice]: input.checked};
-  if (!await change('voice', prefs)) input.checked = !input.checked;
+  if (voice === 'enabled') syncVoice(input.checked);
+  if (!await change('voice', prefs) && input.isConnected) {
+    input.checked = state.book.voice[voice];
+    syncVoice(state.book.voice.enabled);
+  }
 });
 
 async function lookup() {
