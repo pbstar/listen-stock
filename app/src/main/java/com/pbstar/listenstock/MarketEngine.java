@@ -13,9 +13,13 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-// 同进程内页面与服务共用一条轮询链路。只有网络和解析在工作线程，状态变更串行回到主线程。
+// 页面与服务共用 A 股行情，美股对照只供前台页面使用。网络和解析在工作线程，状态在主线程更新。
 final class MarketEngine {
-    interface Listener { void changed(String state); }
+    interface Listener {
+        boolean needsUsQuotes();
+        void changed(String state);
+    }
+    private static final int INTERVAL_MS = 5000;
     private final Context context;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService workers = Executors.newFixedThreadPool(2);
@@ -23,13 +27,14 @@ final class MarketEngine {
     private final MarketFeed feed;
     private final Monitor monitor = new Monitor();
     private final Runnable tick = this::poll;
+    private final Runnable usTick = () -> pollUs(false);
     private final JSONObject state = new JSONObject();
     private Listener listener;
     private ListenService service;
     private Announcer announcer;
     private boolean cnBusy, usBusy, repeat;
     private boolean started;
-    private String previousSession = "";
+    private String previousUsSession = "休市";
 
     MarketEngine(Context context) {
         this.context = context;
@@ -51,7 +56,9 @@ final class MarketEngine {
     }
 
     void detach(Listener page) {
-        if (listener == page) listener = null;
+        if (listener != page) return;
+        listener = null;
+        main.removeCallbacks(usTick);
         lifecycle();
     }
 
@@ -67,7 +74,7 @@ final class MarketEngine {
         started = run;
         if (run) {
             syncVoice();
-            main.postDelayed(tick, 5000);
+            main.postDelayed(tick, INTERVAL_MS);
         } else {
             main.removeCallbacks(tick);
             monitor.reset();
@@ -89,18 +96,36 @@ final class MarketEngine {
     private void poll() {
         MarketTime now = new MarketTime();
         if (now.open) request(false, now);
-        if (listener != null && (!"休市".equals(now.us) || !"休市".equals(previousSession))) request(true, now);
-        if (!now.cnSession.equals(state.optString("cnSession")) || !previousSession.equals(now.us)) publish();
-        previousSession = now.us;
-        main.postDelayed(tick, 5000);
+        if (listener != null && !now.cnSession.equals(state.optString("cnSession"))) publish();
+        main.postDelayed(tick, INTERVAL_MS);
+    }
+
+    // 切换板块只调整美股请求，避免推迟 A 股监控和播报。
+    void updateUsPolling() {
+        main.removeCallbacks(usTick);
+        pollUs(true);
+    }
+
+    private boolean usVisible() {
+        return listener != null && listener.needsUsQuotes();
+    }
+
+    private void pollUs(boolean force) {
+        if (!usVisible()) return;
+        MarketTime now = new MarketTime();
+        boolean changed = !now.us.equals(previousUsSession);
+        if (force || changed || !"休市".equals(now.us)) request(true, now);
+        if (changed) publish();
+        previousUsSession = now.us;
+        main.postDelayed(usTick, INTERVAL_MS);
     }
 
     void refresh() {
         MarketTime now = new MarketTime();
         request(false, now);
-        request(true, now);
+        updateUsPolling();
         main.removeCallbacks(tick);
-        main.postDelayed(tick, 5000);
+        main.postDelayed(tick, INTERVAL_MS);
     }
 
     void change(String action, String json) throws JSONException {
@@ -121,8 +146,8 @@ final class MarketEngine {
         if (!started || (us ? usBusy : cnBusy)) return;
         if (us) usBusy = true;
         else cnBusy = true;
-        Set<String> codes = new LinkedHashSet<>(feed.china);
-        codes.addAll(book.codes());
+        Set<String> codes = us ? feed.america : new LinkedHashSet<>(feed.china);
+        if (!us) codes.addAll(book.codes());
         workers.execute(() -> {
             try {
                 JSONObject rows = feed.fetch(us, codes, now);
@@ -136,8 +161,13 @@ final class MarketEngine {
     private void received(boolean us, JSONObject rows, MarketTime now) {
         if (us) usBusy = false;
         else cnBusy = false;
-        if (!started) return;
+        if (!started || (us && !usVisible())) return;
         MarketTime receivedAt = new MarketTime();
+        // 扩展时段和休市取价不同，跨时段返回的旧请求不能覆盖收盘行情。
+        if (us && !now.us.equals(receivedAt.us)) {
+            updateUsPolling();
+            return;
+        }
         String key = us ? "us" : "cn";
         try {
             state.put(key + "Error", rows.length() == 0);

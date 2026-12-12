@@ -40,6 +40,8 @@ function render() {
     el('rows').scrollTop = offsets[view.tab];
   }
   if (screen === 'detail') controller = openDetail(code, state);
+  // 首屏恢复和切换首页 Tab 都会走 render，但不会走 show。
+  port.screen(screen, screen === 'home' ? view.tab === 'sectors' : !!controller?.sector);
   if (screen === 'add') {
     matches = [];
     field('keyword').focus();
@@ -52,7 +54,6 @@ function show(next, symbol = '', y = 0) {
   searchId++;
   if (screen === 'bell') unread = state.book.unread;
   swipeStart = null;
-  port.screen(screen);
   document.documentElement.classList.toggle('detail-page', screen === 'detail');
   render();
   window.scrollTo(0, y);

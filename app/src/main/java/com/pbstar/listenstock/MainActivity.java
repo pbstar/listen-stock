@@ -37,6 +37,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
     private boolean ready;
     private boolean backgroundFailed;
     private boolean resumed;
+    private boolean needsUs;
     private OnBackInvokedCallback back;
 
     @Override public void onCreate(Bundle saved) {
@@ -124,10 +125,13 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
             });
         }
 
-        @JavascriptInterface public void screen(String name) {
+        @JavascriptInterface public void screen(String name, boolean showUs) {
             runOnUiThread(() -> {
                 page.setOverScrollMode("detail".equals(name) ? View.OVER_SCROLL_NEVER : defaultOverScroll);
                 setInner(!"home".equals(name));
+                if (needsUs == showUs) return;
+                needsUs = showUs;
+                if (resumed) engine.updateUsPolling();
             });
         }
 
@@ -172,6 +176,8 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         runOnUiThread(() -> emit("window.portResult && window.portResult(" + JSONObject.quote(id) + ","
                 + (value == null ? "null" : JSONObject.quote(value)) + ")"));
     }
+
+    @Override public boolean needsUsQuotes() { return needsUs; }
 
     @Override public void changed(String state) {
         if (ready) emit("window.portState(" + JSONObject.quote(state) + ")");

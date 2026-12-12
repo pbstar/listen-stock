@@ -17,7 +17,7 @@ window.portResult = (id, value) => {
 
 export const port = {
   ready: () => window.AndroidPort.ready(),
-  screen: name => window.AndroidPort.screen(name),
+  screen: (name, needsUs) => window.AndroidPort.screen(name, needsUs),
   refresh: () => window.AndroidPort.refresh(),
   change: (action, data) => call('change', action, typeof data === 'string' ? data : JSON.stringify(data)),
   query: async (type, key) => JSON.parse(await call('query', type, key)),

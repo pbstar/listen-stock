@@ -2,7 +2,7 @@
 interface Window {
   AndroidPort: {
     ready(): void;
-    screen(name: string): void;
+    screen(name: string, needsUs: boolean): void;
     refresh(): void;
     query(id: string, type: 'search' | 'detail' | 'minutes', key: string): void;
     change(id: string, action: 'stocks' | 'voice' | 'alarm' | 'cancel' | 'read', data: string): void;

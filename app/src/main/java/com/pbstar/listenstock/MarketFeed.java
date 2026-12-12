@@ -36,7 +36,7 @@ final class MarketFeed {
     }
 
     JSONObject fetch(boolean us, Set<String> codes, MarketTime now) throws IOException, JSONException {
-        if (us) return weighted(MarketApi.quotes(america, false, now));
+        if (us) return weighted(MarketApi.quotes(codes, false, now));
         JSONObject rows;
         try {
             rows = MarketApi.quotes(codes, now.morningAuction, now);

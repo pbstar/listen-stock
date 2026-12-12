@@ -26,8 +26,7 @@ export function detail(code) {
     <button class="wide primary" id="follow" data-code="${code}"></button>`;
 }
 
-function summary(s, code, q) {
-  const sector = s.catalog.sectors.find(item => item.cn === code);
+function summary({state: s, code, sector}, q) {
   const stock = s.book.stocks.find(item => item.code === code);
   const name = q.name || stock?.name || sector?.name || codeText(code);
   const button = /** @type {HTMLButtonElement} */ (el('follow'));
@@ -37,7 +36,7 @@ function summary(s, code, q) {
   return `<div class="line"><h2>${esc(name)}</h2><small>${codeText(code)}</small></div>
     <div class="ticker ${tone(q.pct)}"><strong>${price(code, q.price)}</strong>${pct(q.pct)}</div>
     <small>${esc(q.time || '暂无报价')} <span id="detailError"></span></small>
-    ${sector ? `<p>${esc(sector.name)} · 美股 ${pct(s.weighted[code])}</p>` : ''}`;
+    ${sector ? `<p>${esc(sector.name)} · 美股 ${s.usError ? '更新失败' : pct(s.weighted[code])}</p>` : ''}`;
 }
 
 function render(model) {
@@ -45,7 +44,7 @@ function render(model) {
   const live = state.quotes[code];
   const fresh = !full || live?.time >= full.time ? live : full;
   const q = {...full, ...fresh};
-  el('summary').innerHTML = summary(state, code, q);
+  el('summary').innerHTML = summary(model, q);
   el('detailError').textContent = failed ? '详细行情更新失败' : stale ? '分时更新失败' : '';
   el('metrics').innerHTML = metrics(code, q, data, live);
   if (data && model.lastClose !== q.close) {
@@ -80,7 +79,8 @@ async function minutes(model) {
 }
 
 export function openDetail(code, state) {
-  const model = {code, state, active: true, visible: true, last: 0, full: null};
+  const sector = state.catalog.sectors.find(item => item.cn === code);
+  const model = {code, state, sector, active: true, visible: true, last: 0, full: null};
   function refresh(force = true) {
     if (!model.visible || (!force && !model.state.open)) return;
     quote(model);
@@ -90,6 +90,7 @@ export function openDetail(code, state) {
   render(model);
   refresh();
   return {
+    sector,
     name: () => model.full?.name || model.state.quotes[code]?.name,
     update(next) { model.state = next; render(model); },
     show(value) { model.visible = value; if (value) refresh(); },
