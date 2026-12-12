@@ -1,21 +1,22 @@
 import {port} from './port.js';
 import {el, price, decimals, toast} from './ui.js';
-import {home} from './home.js';
+import {home, updateHome} from './home.js';
 import {detail, openDetail} from './detail.js';
 import {alarmList, confirmRemoval, edit, manage, messages, results, search, settings} from './screens.js';
 
 const page = el('page');
 const field = id => /** @type {HTMLInputElement | HTMLSelectElement} */ (el(id));
 const view = {
-  tab: localStorage.getItem('tab') || 'mine',
+  tab: localStorage.getItem('tab') === 'sectors' ? 'sectors' : 'mine',
   mine: localStorage.getItem('mine') || '',
   sectors: localStorage.getItem('sectors') ?? 'cn',
 };
 const stack = [];
+const offsets = {mine: 0, sectors: 0};
 let state, screen = 'home', code = '', controller, matches, unread, searchId = 0;
 const stocks = () => state.book.stocks;
 const screens = {
-  home: () => home(state, view),
+  home: () => home(view),
   settings: () => settings(state),
   bell: () => messages(state, unread),
   manage: () => manage(state),
@@ -28,7 +29,14 @@ const screens = {
 function render() {
   controller?.close();
   controller = null;
+  const rows = el('rows');
+  if (rows) offsets[rows.dataset.tab] = rows.scrollTop;
+  page.dataset.screen = screen;
   page.innerHTML = screens[screen]();
+  if (screen === 'home') {
+    updateHome(state, view);
+    el('rows').scrollTop = offsets[view.tab];
+  }
   if (screen === 'detail') controller = openDetail(code, state);
   if (screen === 'add') {
     matches = [];
@@ -59,7 +67,9 @@ function back() {
 
 // 行情快照到达时不替换编辑表单，否则会清空草稿并收起输入法。
 function sync() {
-  if (screen === 'home' || screen === 'manage') return render();
+  if (!page.dataset.screen) return render();
+  if (screen === 'home') return updateHome(state, view);
+  if (screen === 'manage') return render();
   if (screen === 'detail') controller.update(state);
   if (screen === 'edit') {
     el('current').textContent = '现价 ' + price(code, state.quotes[code]?.price);
@@ -115,7 +125,8 @@ function move(symbol, delta) {
 function sort(key) {
   const current = view[view.tab];
   preference(view.tab, current === key ? key + 'Asc' : current === key + 'Asc' ? '' : key);
-  render();
+  updateHome(state, view);
+  el('rows').scrollTop = 0;
 }
 
 const actions = {

@@ -1,4 +1,4 @@
-import {action, amount, codeText, esc, icon, label, pct, price, tone} from './ui.js';
+import {action, amount, codeText, el, esc, icon, label, pct, price, tone} from './ui.js';
 
 function masthead(s) {
   const unread = s.book.unread;
@@ -53,28 +53,45 @@ function mine(s, order) {
   const rows = sorted(s.book.stocks, order, item => s.quotes[item.code]?.pct);
   if (!rows.length) return `<div class="empty">还没有自选标的
     <button class="primary" data-act="add">${icon('add')}添加自选</button></div>`;
-  return `<div class="columns titles watch-head"><span>名称 / 代码</span><span>现价</span>
-    ${sort('mine', '涨跌幅', order)}</div>${rows.map(item => watchRow(s, item)).join('')}`;
+  return rows.map(item => watchRow(s, item)).join('');
 }
 
 function sectors(s, order) {
   const read = item => order.startsWith('us') ? s.weighted[item.cn] : s.quotes[item.cn]?.pct;
   const rows = sorted(s.catalog.sectors, order, read);
-  const info = s.usError ? '更新失败' : s.session;
-  return `<div class="columns titles"><span>板块</span>${sort('cn', 'A 股 ETF', order)}
-    ${sort('us', '美股加权', order)}</div>
-    <div class="note">A 股 · ${s.open ? '盘中' : '休市'}　 美股 · ${info} ${s.usTime || ''}</div>
-    ${rows.map(({name, cn}) => `<button class="columns sector" data-act="detail" data-code="${cn}">
+  return rows.map(({name, cn}) => `<button class="columns sector" data-act="detail" data-code="${cn}">
       <span class="name">${esc(name)}<small>${codeText(cn)}</small></span>
       <b class="${tone(s.quotes[cn]?.pct)}">${pct(s.quotes[cn]?.pct)}</b>
-      <b class="chip ${tone(s.weighted[cn])}">${pct(s.weighted[cn])}</b></button>`).join('')}`;
+      <b class="chip ${tone(s.weighted[cn])}">${pct(s.weighted[cn])}</b></button>`).join('');
 }
 
-export function home(s, view) {
+function listHeader(s, view) {
+  if (view.tab === 'mine') {
+    if (!s.book.stocks.length) return '';
+    return `<div class="columns titles watch-head"><span>名称 / 代码</span><span>现价</span>
+      ${sort('mine', '涨跌幅', view.mine)}</div>`;
+  }
+  const info = s.usError ? '更新失败' : s.session;
+  return `<div class="columns titles"><span>板块</span>${sort('cn', 'A 股', view.sectors)}
+    ${sort('us', '美股', view.sectors)}</div>
+    <div class="note">A 股 · ${s.open ? '盘中' : '休市'}　 美股 · ${info} ${s.usTime || ''}</div>`;
+}
+
+export function home(view) {
   const mineTab = view.tab === 'mine';
-  return masthead(s) + `<section class="list">
+  return `<div id="overview"></div><section class="list">
     <nav><button data-act="mine" aria-pressed="${mineTab}">自选</button>
       <button data-act="sectors" aria-pressed="${!mineTab}">板块</button>
       <span></span>${mineTab ? action('manage', '管理与排序') + action('add', '添加自选') : ''}
-    </nav>${mineTab ? mine(s, view.mine) : sectors(s, view.sectors)}</section>`;
+    </nav>
+    <div id="listHeader"></div>
+    <div id="rows" data-tab="${view.tab}" aria-label="${mineTab ? '自选' : '板块'}列表"></div>
+  </section>`;
+}
+
+// 行情刷新时保留滚动容器，避免打断手指滑动和惯性滚动。
+export function updateHome(s, view) {
+  el('overview').innerHTML = masthead(s);
+  el('listHeader').innerHTML = listHeader(s, view);
+  el('rows').innerHTML = view.tab === 'mine' ? mine(s, view.mine) : sectors(s, view.sectors);
 }

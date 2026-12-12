@@ -33,7 +33,7 @@ function summary(s, code, q) {
   return `<div class="line"><h2>${esc(name)}</h2><small>${codeText(code)}</small></div>
     <div class="ticker ${tone(q.pct)}"><strong>${price(code, q.price)}</strong>${pct(q.pct)}</div>
     <small>${esc(q.time || '暂无报价')} <span id="detailError"></span></small>
-    ${sector ? `<p>${esc(sector.name)} · 美股加权 ${pct(s.weighted[code])}</p>` : ''}`;
+    ${sector ? `<p>${esc(sector.name)} · 美股 ${pct(s.weighted[code])}</p>` : ''}`;
 }
 
 function render(model) {
