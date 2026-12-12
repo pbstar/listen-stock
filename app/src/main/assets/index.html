@@ -6,25 +6,11 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
   <title>摸鱼听盘</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="detail.css">
 </head>
 <body>
-  <main>
-    <header><h1>摸鱼听盘</h1></header>
-    <p id="status" role="status">页面已加载</p>
-    <section class="panel">
-      <h2>语音</h2>
-      <div class="actions">
-        <button id="speak" class="primary">说一句话</button>
-        <button id="stop">停止播报</button>
-      </div>
-      <p id="voice" role="status">语音已关闭</p>
-    </section>
-    <section class="panel">
-      <h2>前台服务</h2>
-      <label>后台运行<input id="background" type="checkbox" role="switch"></label>
-      <p id="service" role="status">服务未启动</p>
-    </section>
-  </main>
+  <main id="page"><h1>摸鱼听盘</h1><p>正在加载行情…</p></main>
+  <div id="toast" role="status" hidden></div>
   <script type="module" src="app.js"></script>
 </body>
 </html>

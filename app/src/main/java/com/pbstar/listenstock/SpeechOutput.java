@@ -13,6 +13,7 @@ import java.util.Locale;
 
 final class SpeechOutput {
     interface Events {
+        void initialized();
         void result(String id, String result);
         void interrupted(String reason);
     }
@@ -42,7 +43,11 @@ final class SpeechOutput {
     }
 
     private void initialize(int status, AudioAttributes attrs) {
-        if (closed || status != TextToSpeech.SUCCESS) return;
+        if (closed) return;
+        if (status != TextToSpeech.SUCCESS) {
+            events.initialized();
+            return;
+        }
         ready = engine.setLanguage(Locale.SIMPLIFIED_CHINESE) >= TextToSpeech.LANG_AVAILABLE;
         engine.setAudioAttributes(attrs);
         Log.i("ListenStockTTS", "engine=" + engine.getDefaultEngine() + " zh=" + ready);
@@ -59,6 +64,7 @@ final class SpeechOutput {
                 main.post(() -> finish(id, "interrupted"));
             }
         });
+        events.initialized();
     }
 
     void speak(String id, String text, long created) {

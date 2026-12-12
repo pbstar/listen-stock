@@ -3,15 +3,8 @@ package com.pbstar.listenstock;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.content.BroadcastReceiver;
-import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.media.AudioDeviceCallback;
-import android.media.AudioDeviceInfo;
-import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -21,50 +14,30 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.util.Collections;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONException;
 import org.json.JSONObject;
 
-public final class MainActivity extends Activity implements SpeechOutput.Events {
+public final class MainActivity extends Activity implements MarketEngine.Listener {
     private static final String HOST = "appassets.androidplatform.net";
+    private final ExecutorService io = Executors.newFixedThreadPool(3);
     private WebView page;
-    private SpeechOutput speech;
-    private boolean active;
-    private final BroadcastReceiver unplugged = new BroadcastReceiver() {
-        public void onReceive(Context context, Intent intent) { interrupted("耳机已断开"); }
-    };
+    private MarketEngine engine;
+    private boolean inner;
+    private boolean ready;
+    private boolean backgroundFailed;
+    private boolean resumed;
+    private OnBackInvokedCallback back;
 
-    // 后台服务每次更新状态后广播，页面在前台时直接刷新显示。
-    private final BroadcastReceiver states = new BroadcastReceiver() {
-        public void onReceive(Context context, Intent intent) {
-            String state = intent.getStringExtra(ListenService.EXTRA_STATE);
-            if (state != null) {
-                emit("window.portState && window.portState(" + JSONObject.quote(state) + ")");
-            }
-        }
-    };
-
-    // 两轮之间没有持有音频焦点，仍需在耳机断开后阻止下一轮外放。
-    private final AudioDeviceCallback devices = new AudioDeviceCallback() {
-        @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) {
-            for (AudioDeviceInfo device : removed) {
-                int type = device.getType();
-                if (device.isSink() && (type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
-                        || type == AudioDeviceInfo.TYPE_WIRED_HEADSET
-                        || type == AudioDeviceInfo.TYPE_USB_HEADSET
-                        || type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
-                        || type == AudioDeviceInfo.TYPE_BLE_HEADSET)) {
-                    interrupted("耳机已断开");
-                    return;
-                }
-            }
-        }
-    };
-
-    @SuppressLint("UnspecifiedRegisterReceiverFlag")
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
-        speech = new SpeechOutput(this, this);
+        engine = ((ListenApp) getApplication()).engine;
         page = new WebView(this);
         page.setOnApplyWindowInsetsListener((v, insets) -> {
             v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
@@ -73,20 +46,15 @@ public final class MainActivity extends Activity implements SpeechOutput.Events 
         });
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
                 | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        getWindow().setStatusBarColor(0xfff6f6f2);
-        getWindow().setNavigationBarColor(0xfff6f6f2);
+        getWindow().setStatusBarColor(0xfff6f7fc);
+        getWindow().setNavigationBarColor(0xfff6f7fc);
         configurePage();
         setContentView(page);
         page.loadUrl("https://" + HOST + "/index.html");
-        getSystemService(AudioManager.class).registerAudioDeviceCallback(devices, null);
-        IntentFilter routes = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(unplugged, routes, Context.RECEIVER_EXPORTED);
-        else registerReceiver(unplugged, routes);
-        IntentFilter stateFilter = new IntentFilter(ListenService.ACTION_STATE);
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(states, stateFilter, Context.RECEIVER_NOT_EXPORTED);
-        else registerReceiver(states, stateFilter);
+        askNotifications();
     }
 
+    @SuppressLint("SetJavaScriptEnabled")
     private void configurePage() {
         page.getSettings().setJavaScriptEnabled(true);
         page.getSettings().setDomStorageEnabled(true);
@@ -117,64 +85,10 @@ public final class MainActivity extends Activity implements SpeechOutput.Events 
                 new ByteArrayInputStream(new byte[0]));
     }
 
-    private final class Bridge {
-        @JavascriptInterface public void speak(String id, String text, long created) {
-            runOnUiThread(() -> {
-                if (active) speech.speak(id, text, created);
-                else result(id, "interrupted");
-            });
-        }
-
-        @JavascriptInterface public void stop() { runOnUiThread(() -> speech.stop()); }
-
-        @JavascriptInterface public void backgroundStart(String id, String config) {
-            runOnUiThread(() -> {
-                try {
-                    askNotifications();
-                    startForegroundService(serviceIntent(ListenService.ACTION_START)
-                            .putExtra(ListenService.EXTRA_CONFIG, config));
-                    result(id, "ok");
-                } catch (RuntimeException e) {
-                    result(id, "error");
-                }
-            });
-        }
-
-        @JavascriptInterface public void backgroundStop(String id) {
-            runOnUiThread(() -> {
-                stopService(new Intent(MainActivity.this, ListenService.class));
-                result(id, "ok");
-            });
-        }
-
-        @JavascriptInterface public void backgroundSync(String id, String config) {
-            runOnUiThread(() -> {
-                try {
-                    startService(serviceIntent(ListenService.ACTION_SYNC)
-                            .putExtra(ListenService.EXTRA_CONFIG, config));
-                    result(id, "ok");
-                } catch (RuntimeException e) {
-                    result(id, "error");
-                }
-            });
-        }
-
-        @JavascriptInterface public void backgroundState(String id) {
-            runOnUiThread(() -> {
-                SharedPreferences prefs = getSharedPreferences(ListenService.PREFS, MODE_PRIVATE);
-                boolean running = prefs.getBoolean("running", false) && ListenService.alive();
-                result(id, running ? prefs.getString("state", null) : null);
-            });
-        }
-    }
-
-    private Intent serviceIntent(String action) {
-        return new Intent(this, ListenService.class).setAction(action);
-    }
-
     private void askNotifications() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) {
+                != PackageManager.PERMISSION_GRANTED && !getPreferences(MODE_PRIVATE).getBoolean("asked", false)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("asked", true).apply();
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
         }
     }
@@ -183,34 +97,123 @@ public final class MainActivity extends Activity implements SpeechOutput.Events 
         if (!isDestroyed()) page.evaluateJavascript(script, null);
     }
 
-    @Override public void result(String id, String value) {
-        emit("window.portResult && window.portResult(" + JSONObject.quote(id) + ","
-                + (value == null ? "null" : JSONObject.quote(value)) + ")");
+    private final class Bridge {
+        @JavascriptInterface public void ready() {
+            runOnUiThread(() -> {
+                ready = true;
+                engine.publish();
+                if (backgroundFailed) warnBackground();
+                openMessages();
+            });
+        }
+
+        @JavascriptInterface public void inner(boolean enabled) {
+            runOnUiThread(() -> setInner(enabled));
+        }
+
+        @JavascriptInterface public void refresh() {
+            runOnUiThread(engine::refresh);
+        }
+
+        @JavascriptInterface public void change(String id, String action, String data) {
+            runOnUiThread(() -> {
+                try {
+                    engine.change(action, data);
+                    result(id, "ok");
+                } catch (JSONException e) {
+                    result(id, null);
+                }
+            });
+        }
+
+        @JavascriptInterface public void query(String id, String type, String key) {
+            io.execute(() -> {
+                try {
+                    result(id, queryData(type, key));
+                } catch (IOException | JSONException | RuntimeException e) {
+                    result(id, null);
+                }
+            });
+        }
     }
 
-    @Override public void interrupted(String reason) {
-        speech.stop();
-        emit("window.portInterrupt && window.portInterrupt(" + JSONObject.quote(reason) + ")");
+    private String queryData(String type, String key) throws IOException, JSONException {
+        if ("search".equals(type) && key.length() <= 40) return MarketApi.search(key).toString();
+        if (!MarketApi.valid(key)) return null;
+        if ("minutes".equals(type)) return MarketApi.minutes(key).toString();
+        if ("detail".equals(type)) {
+            return MarketApi.quotes(Collections.singleton(key), true, new MarketTime())
+                    .getJSONObject(key).toString();
+        }
+        return null;
+    }
+
+    private void result(String id, String value) {
+        runOnUiThread(() -> emit("window.portResult && window.portResult(" + JSONObject.quote(id) + ","
+                + (value == null ? "null" : JSONObject.quote(value)) + ")"));
+    }
+
+    @Override public void changed(String state) {
+        if (ready) emit("window.portState(" + JSONObject.quote(state) + ")");
+    }
+
+    private void openMessages() {
+        if (!ready || !resumed || !getIntent().getBooleanExtra("messages", false)) return;
+        getIntent().removeExtra("messages");
+        emit("window.portMessages()");
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        openMessages();
+    }
+
+    private void setInner(boolean enabled) {
+        if (inner == enabled) return;
+        inner = enabled;
+        if (Build.VERSION.SDK_INT < 33) return;
+        if (back == null) back = () -> emit("window.portBack()");
+        if (inner) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT, back);
+        else getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(back);
+    }
+
+    // API 33 起由 setInner 注册系统手势回调。旧系统没有 OnBackInvokedDispatcher。
+    @SuppressLint("GestureBackNavigation")
+    @Override public void onBackPressed() {
+        if (Build.VERSION.SDK_INT < 33 && inner) emit("window.portBack()");
+        else super.onBackPressed();
     }
 
     @Override protected void onResume() {
         super.onResume();
-        active = true;
-        emit("window.portVisibility && window.portVisibility(true)");
+        resumed = true;
+        engine.attach(this);
+        openMessages();
+        if (ready) emit("window.portVisibility(true)");
+        try {
+            backgroundFailed = false;
+            startForegroundService(new Intent(this, ListenService.class));
+        } catch (IllegalStateException | SecurityException e) {
+            backgroundFailed = true;
+            if (ready) warnBackground();
+        }
+    }
+
+    private void warnBackground() {
+        emit("window.portError('系统限制了后台运行，当前仅前台更新')");
     }
 
     @Override protected void onPause() {
-        active = false;
-        emit("window.portVisibility && window.portVisibility(false)");
-        speech.stop();
+        resumed = false;
+        if (ready) emit("window.portVisibility(false)");
+        engine.detach(this);
         super.onPause();
     }
 
     @Override protected void onDestroy() {
-        getSystemService(AudioManager.class).unregisterAudioDeviceCallback(devices);
-        unregisterReceiver(unplugged);
-        unregisterReceiver(states);
-        speech.close();
+        io.shutdownNow();
         page.removeJavascriptInterface("AndroidPort");
         page.destroy();
         super.onDestroy();

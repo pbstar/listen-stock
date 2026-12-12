@@ -1,0 +1,95 @@
+import {port} from './port.js';
+import {chart, series} from './chart.js';
+import {action, amount, codeText, el, esc, fixed, header, pct, price, tone} from './ui.js';
+
+function metrics(code, q, data) {
+  const items = [
+    ['今开', price(code, q.open)], ['最高', price(code, q.high)], ['最低', price(code, q.low)],
+    ['昨收', price(code, q.close)], ['成交量（手）', amount(q.volume)], ['成交额', amount(q.amount)],
+    ['昨日同期额', amount(data?.previous)], ['实时额比', data?.ratio == null ? '—' : fixed(data.ratio) + '×'],
+    ['换手率', q.turnover == null ? '—' : fixed(q.turnover) + '%'],
+    ['市盈率', fixed(q.pe)], ['总市值', q.cap > 0 ? amount(q.cap) : '—'], ['封单', q.side ? amount(q.locked) : '—'],
+  ];
+  return items.map(([k, v]) => `<div><small>${k}</small>${v}</div>`).join('');
+}
+
+export function detail(code) {
+  return header('标的详情', action('refresh', '刷新详情')) +
+    `<section class="panel" id="summary"></section>
+    <section class="panel" id="chart">正在加载分时…</section>
+    <section class="panel metrics" id="metrics"></section>
+    <p>实时额比取相邻三个交易分钟的成交额，与前四个交易日同期有效均值比较。滑动分时图查看分钟数据。</p>
+    <button class="wide primary" id="follow" data-code="${code}"></button>`;
+}
+
+function summary(s, code, q) {
+  const sector = s.catalog.sectors.find(item => item.cn === code);
+  const stock = s.book.stocks.find(item => item.code === code);
+  const name = q.name || stock?.name || sector?.name || codeText(code);
+  const button = /** @type {HTMLButtonElement} */ (el('follow'));
+  button.dataset.act = stock ? 'edit' : 'join';
+  button.textContent = stock ? '编辑自选与监控' : '加入自选';
+  button.disabled = !stock && !q.name;
+  return `<div class="line"><h2>${esc(name)}</h2><small>${codeText(code)}</small></div>
+    <div class="ticker ${tone(q.pct)}"><strong>${price(code, q.price)}</strong>${pct(q.pct)}</div>
+    <small>${esc(q.time || '暂无报价')} <span id="detailError"></span></small>
+    ${sector ? `<p>${esc(sector.name)} · 美股加权 ${pct(s.weighted[code])}</p>` : ''}`;
+}
+
+function render(model) {
+  const {state, code, full, data, failed, stale} = model;
+  const live = state.quotes[code];
+  const fresh = !full || live?.time >= full.time ? live : full;
+  const q = {...full, ...fresh, side: live?.side, locked: live?.locked};
+  el('summary').innerHTML = summary(state, code, q);
+  el('detailError').textContent = failed ? '详细行情更新失败' : stale ? '分时更新失败' : '';
+  el('metrics').innerHTML = metrics(code, q, data);
+  if (data && model.lastClose !== q.close) {
+    chart(el('chart'), data, code, q.close);
+    model.lastClose = q.close;
+  }
+}
+
+async function quote(model) {
+  if (model.loading) return;
+  model.loading = true;
+  const result = await port.query('detail', model.code);
+  model.loading = false;
+  if (!model.active) return;
+  model.failed = !result;
+  if (result) model.full = result;
+  render(model);
+}
+
+async function minutes(model) {
+  if (model.plotting) return;
+  model.last = Date.now();
+  model.plotting = true;
+  const raw = await port.query('minutes', model.code);
+  model.plotting = false;
+  if (!model.active) return;
+  model.stale = !raw;
+  if (raw) model.data = series(raw, model.state.date);
+  model.lastClose = NaN;
+  if (!model.data) el('chart').textContent = model.stale ? '分时获取失败，点右上角重试' : '暂无分时数据';
+  render(model);
+}
+
+export function openDetail(code, state) {
+  const model = {code, state, active: true, visible: true, last: 0, full: null};
+  function refresh(force = true) {
+    if (!model.visible || (!force && !model.state.open)) return;
+    quote(model);
+    if (force || Date.now() - model.last >= 30000) minutes(model);
+  }
+  const timer = setInterval(() => refresh(false), 5000);
+  render(model);
+  refresh();
+  return {
+    name: () => model.full?.name || model.state.quotes[code]?.name,
+    update(next) { model.state = next; render(model); },
+    show(value) { model.visible = value; if (value) refresh(); },
+    refresh,
+    close() { model.active = false; clearInterval(timer); },
+  };
+}

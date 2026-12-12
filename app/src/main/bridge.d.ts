@@ -1,0 +1,16 @@
+// Java 与本地页面的双向接口，随静态检查使用，不打入页面。
+interface Window {
+  AndroidPort: {
+    ready(): void;
+    inner(enabled: boolean): void;
+    refresh(): void;
+    query(id: string, type: 'search' | 'detail' | 'minutes', key: string): void;
+    change(id: string, action: 'stocks' | 'voice' | 'alarm' | 'cancel' | 'read', data: string): void;
+  };
+  portState(json: string): void;
+  portResult(id: string, value: string | null): void;
+  portVisibility(visible: boolean): void;
+  portMessages(): void;
+  portBack(): void;
+  portError(text: string): void;
+}

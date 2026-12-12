@@ -1,0 +1,26 @@
+.ticker { display: flex; align-items: baseline; gap: 12px; font-weight: 600; margin: 4px 0; }
+.ticker strong { font-size: 34px; letter-spacing: -.5px; }
+.metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px 6px; font-size: 15px; }
+.metrics small { margin-bottom: 2px; }
+.plot { width: 100%; display: block; overflow: visible; touch-action: pan-y; }
+.plot path { fill: none; stroke: var(--edge); }
+.plot .baseline { stroke: #adb3cb; stroke-dasharray: 3 3; }
+.plot .price { stroke: var(--accent); stroke-width: 1.55; stroke-linejoin: round; }
+.plot circle { fill: var(--accent); }
+.plot .ratio { stroke: #e19338; stroke-width: 1.2; }
+.plot .cursor { stroke: #8d89bd; stroke-dasharray: 2 2; }
+.plot rect { fill: currentColor; opacity: .64; }
+.plot text { fill: var(--muted); font-size: 10px; }
+.times, .legend, .reading { font-size: 12px; color: var(--muted); }
+.legend { margin: 8px 0 16px; }
+.legend b, .legend em { font-style: normal; font-weight: 500; }
+.legend b::before, .legend em::before {
+  display: inline-block;
+  content: "";
+  width: 10px;
+  height: 8px;
+  background: linear-gradient(90deg, var(--up) 40%, transparent 40% 60%, var(--down) 60%);
+  margin-right: 5px;
+}
+.legend em::before { background: #e19338; height: 2px; vertical-align: middle; }
+.reading { text-align: center; background: #f6f7fc; border-radius: 9px; padding: 7px 2px; margin: 10px 0 0; }

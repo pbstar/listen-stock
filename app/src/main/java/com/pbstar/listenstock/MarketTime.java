@@ -1,0 +1,39 @@
+package com.pbstar.listenstock;
+
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+
+final class MarketTime {
+    static final ZoneId CHINA = ZoneId.of("Asia/Shanghai");
+    private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
+    final ZonedDateTime cn = ZonedDateTime.now(CHINA);
+    final String date = cn.toLocalDate().toString();
+    final String clock = cn.format(DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT));
+    final int minute = cn.getDayOfWeek().getValue() > 5 ? -1 : minutes(cn);
+    final boolean open = between(555, 690) || between(780, 900);
+    final boolean morningAuction = between(555, 565);
+    final boolean auction = morningAuction || between(897, 900);
+    final boolean stable = between(572, 689) || between(781, 895);
+    final String us = session(cn.withZoneSameInstant(NEW_YORK));
+
+    private boolean between(int start, int end) {
+        return minute >= start && minute <= end;
+    }
+
+    private static int minutes(ZonedDateTime time) {
+        return time.getHour() * 60 + time.getMinute();
+    }
+
+    private static String session(ZonedDateTime time) {
+        int day = time.getDayOfWeek().getValue();
+        int m = minutes(time);
+        if (day == 6 || (day == 7 && m < 1260)) return "休市";
+        if (m < 240) return "夜盘";
+        if (m < 570) return "盘前";
+        if (m < 960) return "盘中";
+        if (m < 1200) return "盘后";
+        return day != 5 && m >= 1260 ? "夜盘" : "休市";
+    }
+}

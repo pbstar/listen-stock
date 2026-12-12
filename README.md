@@ -1,58 +1,46 @@
-# 摸鱼听盘 · 基础架构
+# 摸鱼听盘
 
-Android 外壳（WebView）+ 本地页面 + JS 桥接 + 系统 TTS + 前台服务的最小骨架。页面只演示两件事：播报一句话、启停后台服务。具体业务按文末方式接入。
+Android 9 及以上的轻量行情应用。原生层负责行情、监控、消息和系统中文 TTS，WebView 加载随包页面。需要支持 ES 模块和可选链的 Android System WebView。
 
-## 构建
+## 使用
 
-用 Android Studio 打开仓库根目录，或使用 JDK 17 及以上、Android SDK Platform 36、Build Tools 36.0.0 和仓库自带的 Gradle Wrapper。命令行构建前将 `ANDROID_HOME` 指向 SDK 目录。
+- 首页常驻上证、深证、创业、科创、北证。点时间手动刷新，点指数、板块或自选进入详情。板块详情对应 A 股 ETF。
+- 自选默认包含上证指数。点加号按名称或代码搜索，点管理图标调整顺序或移除标的。点涨跌幅表头循环切换降序、升序和自定义顺序。
+- 点自选右侧的编辑图标设置简称、开启大单或封单监控、添加或取消价格闹钟。简称留空保存可恢复原名。移除自选会清除关联配置，已有消息保留。
+- 板块按 A 股 ETF 涨跌幅或美股市值加权涨跌幅排序。美股按纽约交易时段取价，扩展时段无报价时回退到常规价，缺市值或缺报价的成分不参与加权。
+- 详情展示现价、涨跌幅、开高低、昨收、量额、换手率、市值等。滑动分时图查看分钟价格、成交量和实时额比。
+- 铃铛显示未读数。进入消息页自动标记已读，最多保留 200 条，点击可回到相关标的。系统通知需要授予通知权限。
+- 设置中语音默认关闭。可单独勾选五大指数、A 股板块涨幅前三、自选行情，以及价格闹钟、大单、封单三种提醒。行情在 A 股交易时段每分钟播报，提醒触发时优先播报。中文语音依赖系统引擎，耳机断开或音频焦点丢失后暂停，重新开启语音可恢复。
+
+## 数据与刷新
+
+配置和计算逻辑参考 MIT 许可的 [watch-stock](https://github.com/pbstar/watch-stock)。五大指数与 26 组中美板块映射见 `app/src/main/assets/market.json`。自选、监控、语音选项和消息保存在本机。
+
+- 首次打开、返回前台和手动刷新均请求一次。A 股按北京时间周一至周五 09:15–11:30、13:00–15:00 每 5 秒批量请求，未单独接入节假日日历。同一市场的请求未完成时跳过重叠轮次。美股对照在应用可见且美股交易时段（含盘前、盘后、夜盘）每 5 秒更新。
+- 新浪提供搜索、买卖一档和美股行情。早盘竞价及 A 股报价缺失时使用腾讯行情，缺少盘口时跳过封单与大单监控。腾讯提供详情和五日分时，详情页可见时交易时段每 30 秒更新分时。第三方接口可能延迟或缺项，北交所部分标的数据有限。
+- 实时额比按 242 个交易分钟槽位对齐。以目标分钟及前后各一分钟的成交额，除以前四个交易日相同窗口的有效均值。最新一分钟缺少后一笔时，摘要显示最近可计算值。昨日同期额取上一交易日对应分钟的累计成交额。回看历史分时或样本不足时不推算额比。
+- 价格闹钟到价即触发一次。封单监控识别封板、开板和同向封单变化（超过 700 万元且变化比例四舍五入后超过 7%）。大单监控仅在稳定交易时段比较最近 7 次快照，要求跨度 25–35 秒、末段至少 200 万元、增量达到 100 万元和此前均值、价格变动至少 0.1%。买卖方向按价格变化估计，无法识别单笔委托。
+- 打开应用默认启动前台服务，可从常驻通知停止。Android 15 起 [dataSync 后台时限](https://developer.android.com/develop/background-work/services/fgs/timeout) 为 24 小时内累计 6 小时，超时服务会停止。系统休眠和厂商电池管理也可能延迟或停止更新。
+
+## 构建与检查
+
+使用 Android Studio 或 JDK 17 及以上、Android SDK Platform 36、Build Tools 36.0.0，设置 `ANDROID_HOME` 后执行下列命令。
 
 ```sh
 ./gradlew :app:assembleDebug :app:lintDebug
+for file in app/src/main/assets/*.js; do node --input-type=module --check < "$file" || exit 1; done
 ```
 
-调试包位于 `app/build/outputs/apk/debug/app-debug.apk`。原型面向 Android 9 及以上，页面依赖支持 ES 模块的 Android System WebView。
+调试包位于 `app/build/outputs/apk/debug/app-debug.apk`。页面无打包步骤，无第三方运行时依赖。
 
 ## 结构
 
-| 位置 | 职责 |
+| 模块 | 职责 |
 | --- | --- |
-| `MainActivity.java` | WebView 容器、随包资源加载、JS 桥接、通知权限 |
-| `SpeechOutput.java` | 系统 TTS 封装：音频焦点、逐句完成/失败/中断回调 |
-| `ListenService.java` | 前台服务封装：常驻通知、15 秒周期任务、配置同步、状态广播 |
-| `assets/index.html`、`app.js` | 最小示例页面：语音按钮和后台开关 |
-| `assets/port.js` | 页面调用 Java 的通用通道 |
-| `assets/style.css` | 示例样式 |
-
-## 桥接接口
-
-页面通过 `port.js` 的 `call` 调用 `AndroidPort` 方法：每次调用带一个 id，Java 用 `window.portResult(id, value)` 回传结果。
-
-| JS 调用 | Java 方法 | 说明 |
-| --- | --- | --- |
-| `speech.speak(text, created)` | `speak` | 交给系统 TTS，返回 `done` / `error` / `unavailable` / `interrupted` |
-| `speech.stop()` | `stop` | 停止当前播报 |
-| `background.start(config)` | `backgroundStart` | 启动前台服务，`config` 为任意 JSON 字符串 |
-| `background.stop()` | `backgroundStop` | 停止服务 |
-| `background.sync(config)` | `backgroundSync` | 更新服务配置 |
-| `background.state()` | `backgroundState` | 读取最近一次状态，服务未运行返回 `null` |
-
-Java 回调页面：
-
-- `window.portResult(id, value)`：桥接调用结果。
-- `window.portState(json)`：服务状态 `{running, ticks, time, status, config}`。
-- `window.portInterrupt(reason)`：音频焦点丢失或耳机断开。
-- `window.portVisibility(visible)`：页面前后台切换；转入后台时页面应停播。
-
-## 前台服务
-
-`ListenService` 声明为 `dataSync` 类型，`startForeground` 后每 15 秒推进一次周期任务并广播状态，配置和状态存 SharedPreferences。通知常驻，点「停止」结束服务。Android 15 起 `dataSync` 类型每天最多运行 6 小时；Doze 和部分国产系统的后台管理仍可能延迟或中断任务，需要时把应用加入电池优化白名单。
-
-## 语音
-
-使用系统中文 TTS，音色、是否需要联网和准确度取决于设备安装的引擎。播放前申请瞬时音频焦点，逐句回调完成、失败、不可用或中断；音频焦点丢失或耳机断开时停止播报。
-
-## 接入业务
-
-- 行情等网络请求：在页面模块或 Java 侧新增数据源，保持「原始数据 → 统一状态 → 渲染/播报」的分层。
-- 后台任务：在 `ListenService` 的周期任务中替换示例计数逻辑；需要后台播报时，在服务内创建 `SpeechOutput`。
-- 新增桥接方法：在 `MainActivity.Bridge` 中加 `@JavascriptInterface` 方法，并在 `port.js` 中加对应封装。
+| ListenApp、MarketEngine | 在应用进程内共享轮询和行情状态，网络解析在工作线程执行 |
+| MarketApi、MarketFeed、MarketTime | 行情解析、行情源选择、板块加权和时段判断 |
+| WatchBook、Monitor | 本地持久化、闹钟及异动检测 |
+| ListenService、Announcer、SpeechOutput | 常驻通知、提醒通知、语音排队及音频焦点 |
+| MainActivity、port.js、bridge.d.ts | 本地资源白名单、双向桥接和页面回调声明 |
+| app.js、ui.js、home.js、screens.js | 页面导航、首页、管理、设置和消息 |
+| detail.js、chart.js | 详情请求、交易分钟对齐和 SVG 图表 |

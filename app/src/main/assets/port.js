@@ -1,4 +1,3 @@
-// 页面调用 Java 的通用通道：每次调用带一个 id，Java 通过 window.portResult 回传结果。
 const callbacks = new Map();
 let sequence = 0;
 
@@ -16,14 +15,10 @@ window.portResult = (id, value) => {
   if (resolve) resolve(value);
 };
 
-export const speech = {
-  speak: (text, created) => call('speak', text, created),
-  stop: () => window.AndroidPort.stop(),
-};
-
-export const background = {
-  start: config => call('backgroundStart', config),
-  stop: () => call('backgroundStop'),
-  sync: config => call('backgroundSync', config),
-  state: () => call('backgroundState'),
+export const port = {
+  ready: () => window.AndroidPort.ready(),
+  inner: enabled => window.AndroidPort.inner(enabled),
+  refresh: () => window.AndroidPort.refresh(),
+  change: (action, data) => call('change', action, typeof data === 'string' ? data : JSON.stringify(data)),
+  query: async (type, key) => JSON.parse(await call('query', type, key)),
 };

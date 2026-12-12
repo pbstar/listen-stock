@@ -1,0 +1,133 @@
+package com.pbstar.listenstock;
+
+import android.net.Uri;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+// WebView 只能传关键词或代码，不接受任意 URL，也不执行行情源返回的脚本。
+final class MarketApi {
+    private static final Pattern SINA = Pattern.compile("hq_str_(\\w+)=\"([^\"]+)\"");
+    private static final Pattern TENCENT = Pattern.compile("v_(\\w+)=\"([^\"]+)\"");
+    private static final Pattern SUGGEST = Pattern.compile("suggestvalue=\"([^\"]*)\"");
+    private static final String SEARCH = "https://suggest3.sinajs.cn/suggest/"
+            + "type=11,12,13,14,15,21,22,23,24,25,31,32,33,34,35&key=";
+
+    static boolean valid(String code) {
+        return code != null && code.matches("(sh|sz|bj)[0-9]{6}");
+    }
+
+    private static String get(String url, String charset) throws IOException {
+        HttpURLConnection http = (HttpURLConnection) new URL(url).openConnection();
+        http.setConnectTimeout(3500);
+        http.setReadTimeout(4500);
+        http.setUseCaches(false);
+        http.setRequestProperty("User-Agent", "Mozilla/5.0 AppleWebKit/537.36");
+        http.setRequestProperty("Referer", url.contains("sinajs.cn/")
+                ? "https://finance.sina.com.cn/" : "https://gu.qq.com/");
+        try (BufferedReader input = new BufferedReader(new InputStreamReader(http.getInputStream(), charset))) {
+            StringBuilder data = new StringBuilder();
+            for (String line; (line = input.readLine()) != null;) data.append(line).append('\n');
+            return data.toString();
+        } finally {
+            http.disconnect();
+        }
+    }
+
+    static JSONArray search(String key) throws IOException, JSONException {
+        JSONArray results = new JSONArray();
+        Set<String> found = new LinkedHashSet<>();
+        Matcher match = SUGGEST.matcher(get(SEARCH + Uri.encode(key), "GBK"));
+        if (!match.find()) throw new IOException("搜索数据异常");
+        for (String item : match.group(1).split(";")) {
+            String[] f = item.split(",", -1);
+            if (f.length < 5 || !valid(f[3]) || !found.add(f[3])) continue;
+            results.put(new JSONObject().put("code", f[3]).put("name", f[4].isEmpty() ? f[0] : f[4]));
+        }
+        return results;
+    }
+
+    static JSONArray minutes(String code) throws IOException, JSONException {
+        String url = "https://web.ifzq.gtimg.cn/appstock/app/day/query?code=" + code;
+        return new JSONObject(get(url, "UTF-8")).getJSONObject("data")
+                .getJSONObject(code).getJSONArray("data");
+    }
+
+    static JSONObject quotes(Collection<String> codes, boolean tencent, MarketTime now)
+            throws IOException, JSONException {
+        String prefix = tencent ? "https://qt.gtimg.cn/?q=" : "https://hq.sinajs.cn/list=";
+        String raw = get(prefix + String.join(",", codes), "GBK");
+        Matcher matcher = (tencent ? TENCENT : SINA).matcher(raw);
+        JSONObject result = new JSONObject();
+        while (matcher.find()) {
+            String code = matcher.group(1);
+            if (!codes.contains(code)) continue;
+            String[] f = matcher.group(2).split(tencent ? "~" : ",", -1);
+            JSONObject row = tencent ? full(f) : code.startsWith("gb_") ? us(f, now.us) : china(f, code);
+            if (row != null) result.put(code, row);
+        }
+        return result;
+    }
+
+    private static double number(String value) {
+        try {
+            double n = Double.parseDouble(value);
+            return Double.isFinite(n) ? n : 0;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    private static JSONObject us(String[] f, String session) throws JSONException {
+        if (f.length < 23 || number(f[12]) <= 0) return null;
+        boolean ext = !"休市".equals(session) && !"盘中".equals(session) && number(f[21]) > 0;
+        String change = f[ext ? 22 : 2];
+        if (number(f[ext ? 21 : 1]) <= 0 || change.isEmpty() || change.equals("--")) return null;
+        return new JSONObject().put("cap", number(f[12])).put("pct", number(change));
+    }
+
+    private static JSONObject base(String name, double price, double close, String time)
+            throws JSONException {
+        if (price <= 0) price = close;
+        return new JSONObject().put("name", name).put("price", price).put("close", close)
+                .put("pct", Math.round((price - close) * 10000 / close) / 100.0).put("time", time);
+    }
+
+    private static JSONObject full(String[] f) throws JSONException {
+        if (f.length < 46 || f[1].isEmpty() || number(f[4]) <= 0) return null;
+        String t = f[30].replaceFirst("^(....)(..)(..)(..)(..)(..)$", "$1-$2-$3 $4:$5:$6");
+        JSONObject q = base(f[1], number(f[3]), number(f[4]), t)
+                .put("traded", number(f[3]) > 0).put("open", number(f[5])).put("volume", number(f[6]))
+                .put("high", number(f[33])).put("low", number(f[34]))
+                .put("amount", number(f[37]) * 10000).put("cap", number(f[45]) * 1e8);
+        if (!f[38].isEmpty()) q.put("turnover", number(f[38]));
+        if (!f[39].isEmpty()) q.put("pe", number(f[39]));
+        return q;
+    }
+
+    private static JSONObject china(String[] f, String code) throws JSONException {
+        if (f.length < 32 || f[0].isEmpty() || number(f[2]) <= 0 || f[30].isEmpty()) return null;
+        JSONObject q = base(f[0], number(f[3]), number(f[2]), f[30] + " " + f[31])
+                .put("amount", number(f[9])).put("traded", number(f[3]) > 0);
+        double bid = number(f[6]), ask = number(f[7]);
+        double buy = number(f[10]), sell = number(f[20]);
+        if (bid == ask || (buy == 0 && sell == 0)) return q;
+        double limit = code.startsWith("bj") ? 30 : code.matches("(sz30|sh68).*") ? 20 : 10;
+        double pct = q.getDouble("pct");
+        boolean limited = !f[0].matches("^[NC].*");
+        boolean up = limited && pct >= limit - 0.1 && sell == 0 && ask == 0;
+        boolean down = limited && pct <= -limit + 0.1 && buy == 0 && bid == 0;
+        return q.put("side", up ? "涨停" : down ? "跌停" : "")
+                .put("locked", up ? buy * bid : down ? sell * ask : 0);
+    }
+}
