@@ -10,6 +10,7 @@ main[data-screen="detail"] > header {
 .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px 6px; font-size: 15px; }
 .metrics small { margin-bottom: 2px; }
 .plot { width: 100%; display: block; overflow: visible; touch-action: pan-y; }
+.plot > * { pointer-events: none; }
 .plot path { fill: none; stroke: var(--edge); }
 .plot .baseline { stroke: #adb3cb; stroke-dasharray: 3 3; }
 .plot .price { stroke: var(--accent); stroke-width: 1.55; stroke-linejoin: round; }
@@ -29,13 +30,18 @@ main[data-screen="detail"] > header {
   margin-right: 5px;
 }
 .reading {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-evenly;
-  gap: 4px 8px;
   background: #f6f7fc;
   border-radius: 9px;
-  padding: 7px 4px;
+  padding: 8px 10px;
   margin-top: 10px;
+  font-size: clamp(11px, 3.25vw, 13px);
 }
-.reading span { white-space: nowrap; }
+.reading > div {
+  display: grid;
+  grid-template-rows: 20px;
+  line-height: 20px;
+}
+.prices { grid-template-columns: 19% 25% 26% 30%; }
+.prices.no-average { grid-template-columns: 29% 35% 36%; }
+.trades { grid-template-columns: 29% 29% 42%; }
+.reading span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

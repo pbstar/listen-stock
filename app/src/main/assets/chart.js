@@ -1,4 +1,4 @@
-import {fixed, formatMoney, formatVolume, price, tone} from './ui.js';
+import {fixed, formatMoney, formatVolume, pct, price, tone} from './ui.js';
 
 const slots = Array.from({length: 242}, (_, i) => {
   const m = i < 121 ? 570 + i : 780 + i - 121;
@@ -10,7 +10,7 @@ function parseDay(day) {
   for (const raw of day.data || []) {
     const [time, p, v, a] = String(raw).trim().split(/\s+/);
     if (!(+p > 0) || ![+p, +v, +a].every(Number.isFinite)) continue;
-    values.set(time, {time: time.slice(0, 2) + ':' + time.slice(2), price: +p, volume: +v, amount: +a});
+    values.set(time, {price: +p, volume: +v, amount: +a});
   }
   return slots.map(t => values.get(t));
 }
@@ -38,18 +38,25 @@ export function series(raw, date) {
   const day = days[index];
   const stamp = String(rows[index].date).replace(/^(....)(..)(..)$/, '$1-$2-$3');
   const current = index === 0 && stamp === date;
-  let prev = null, last = 0, previous = null;
+  let prev = null, last = 0, previous = null, latestAverage = 0;
   day.forEach((p, i) => {
     if (!p) return;
     p.minuteVolume = Math.max(0, p.volume - (prev?.volume ?? 0));
     p.minuteAmount = Math.max(0, p.amount - (prev?.amount ?? 0));
+    if (p.volume > 0 && p.amount > 0) {
+      p.average = p.amount / (p.volume * 100);
+      latestAverage = p.average;
+    }
     prev = p;
     last = i;
     if (!current) return;
     if (p.amount > 0) previous = days[1]?.[i]?.amount;
     p.ratio = relative(days, i);
   });
-  return {day, stamp, last, previous};
+  // 指数的点位与按成交量折算的价格可能不在同一量级。
+  const lastPrice = day[last].price;
+  const withAverage = latestAverage > lastPrice * .2 && latestAverage < lastPrice * 5;
+  return {day, stamp, last, previous, withAverage};
 }
 
 const x = i => i * 320 / 241;
@@ -95,47 +102,82 @@ function drawing(data, code, base) {
   const close = base || day.find(Boolean).price;
   const range = Math.max(close * .003, ...day.filter(Boolean).map(p => Math.abs(p.price - close))) * 1.08;
   const y = v => 79 - (v - close) * 67 / range;
-  const svg = `<svg viewBox="0 0 320 233" class="plot" role="img" aria-label="分时价格、分钟成交量和成交额">
-    <path class="grid" d="M0 12H320M0 45H320M0 113H320M0 146H320M0 170H320M0 230H320M160 12V230"/>
+  const svg = `<path class="grid" d="M0 12H320M0 45H320M0 113H320M0 146H320M0 170H320M0 230H320M160 12V230"/>
     <path class="baseline" d="M0 79H320"/>
     <text y="10">${price(code, close + range)}</text><text y="76">${price(code, close)}</text>
     <text y="158">${price(code, close - range)}</text>
     ${path(day, 'price', y)}<circle class="price-dot" r="2.5"/>
     ${volume(day, close)}${ratioOverlay(day)}
-    <path id="cursor" class="cursor" d=""/></svg>`;
+    <path class="cursor" d=""/>`;
   return {svg, y};
 }
 
-export function chart(node, data, code, close) {
-  const {svg, y} = drawing(data, code, close);
-  node.innerHTML = `<div class="line"><h2>分时</h2><small>${data.stamp}</small></div>
+function mountChart(node) {
+  node.innerHTML = `<div class="line"><h2>分时</h2><small></small></div>
     <p class="legend">成交量</p>
-    ${svg}
+    <svg viewBox="0 0 320 233" class="plot" role="img" aria-label="分时价格、分钟成交量和成交额"></svg>
     <div class="line times">09:30<span>11:30 / 13:00</span>15:00</div>
-    <div class="reading"><span></span><span></span><span></span></div>`;
-  bindCursor(node, data, code, y);
+    <div class="reading">
+      <div class="prices"><span></span><span></span><span></span><span></span></div>
+      <div class="trades"><span></span><span></span><span></span></div>
+    </div>`;
 }
 
-function bindCursor(node, data, code, priceY) {
+export function chart(node, data, code, close) {
+  // 保留接收手势的 SVG，刷新时只换图形，手指下的分钟和读数位置不变。
+  if (!node.querySelector('.plot')) mountChart(node);
   const plot = node.querySelector('.plot');
-  const priceDot = plot.querySelector('.price-dot');
-  const [tick, volume, turnover] = node.querySelector('.reading').children;
-  function select(i) {
-    const p = data.day[i];
-    if (!p) return;
-    priceDot.setAttribute('cx', fixed(x(i)));
-    priceDot.setAttribute('cy', fixed(priceY(p.price)));
-    node.querySelector('#cursor').setAttribute('d', `M${x(i)} 12V230`);
-    tick.textContent = `${p.time}　${price(code, p.price)}`;
-    volume.textContent = `量 ${formatVolume(p.minuteVolume)}手`;
-    turnover.textContent = `额 ${formatMoney(p.minuteAmount)}元`;
+  const {svg, y} = drawing(data, code, close);
+  node.querySelector('small').textContent = data.stamp;
+  plot.innerHTML = svg;
+  bindCursor(plot, data, y, readout(node, data, code, close));
+}
+
+function readout(node, data, code, close) {
+  const [time, current, change, average, quantity, money, ratio] = node.querySelectorAll('.reading span');
+  node.querySelector('.prices').classList.toggle('no-average', !data.withAverage);
+  average.hidden = !data.withAverage;
+  return (i, inspecting) => {
+    const point = data.day[i];
+    const move = point && close > 0 ? (point.price - close) * 100 / close : null;
+    time.textContent = slots[i].slice(0, 2) + ':' + slots[i].slice(2);
+    current.textContent = price(code, point?.price);
+    change.textContent = pct(move);
+    change.className = tone(move);
+    average.textContent = point?.average ? '均 ' + price(code, point.average) : '';
+    quantity.textContent = point ? '量 ' + formatVolume(point.minuteVolume) : '';
+    money.textContent = point ? '额 ' + formatMoney(point.minuteAmount) : '';
+    const value = point?.ratio == null ? '—' : fixed(point.ratio) + '×';
+    ratio.textContent = inspecting && point ? '实时额比 ' + value : '';
+  };
+}
+
+function bindCursor(plot, data, priceY, read) {
+  const dot = plot.querySelector('.price-dot');
+  const cursor = plot.querySelector('.cursor');
+  function select(index) {
+    const i = index ?? data.last;
+    const point = data.day[i];
+    dot.setAttribute('visibility', point ? 'visible' : 'hidden');
+    if (point) {
+      dot.setAttribute('cx', fixed(x(i)));
+      dot.setAttribute('cy', fixed(priceY(point.price)));
+    }
+    cursor.setAttribute('d', `M${x(i)} 12V230`);
+    read(i, index != null);
   }
   const inspect = event => {
     const rect = plot.getBoundingClientRect();
-    select(Math.round((event.clientX - rect.left) * 241 / rect.width));
+    const slot = Math.round((event.clientX - rect.left) * (slots.length - 1) / rect.width);
+    const i = Math.max(0, Math.min(slots.length - 1, slot));
+    if (plot.dataset.slot === String(i)) return;
+    plot.dataset.slot = String(i);
+    select(i);
   };
-  plot.onpointerdown = inspect;
-  plot.onpointermove = inspect;
-  plot.onpointerup = plot.onpointercancel = () => select(data.last);
-  select(data.last);
+  plot.onpointerdown = plot.onpointermove = inspect;
+  plot.onpointerleave = plot.onpointerup = plot.onpointercancel = () => {
+    delete plot.dataset.slot;
+    select(null);
+  };
+  select(plot.dataset.slot == null ? null : Number(plot.dataset.slot));
 }
