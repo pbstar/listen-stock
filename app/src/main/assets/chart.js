@@ -45,11 +45,11 @@ export function series(raw, date) {
     prev = p.volume;
     last = i;
     if (!current) return;
-    previous = days[1]?.[i]?.amount;
+    if (p.amount > 0) previous = days[1]?.[i]?.amount;
     p.ratio = relative(days, i);
     if (p.ratio != null) ratio = p.ratio;
   });
-  return {day, stamp, last, previous, ratio};
+  return {day, stamp, last, previous, ratio, current};
 }
 
 const x = i => i * 320 / 241;
@@ -75,40 +75,73 @@ function volume(day, close) {
     if (!p) return '';
     const color = tone(p.price - prev);
     prev = p.price;
-    const height = fixed(58 * p.delta / max);
-    return `<rect class="${color}" x="${fixed(x(i))}" y="${230 - height}" width="1" height="${height}"/>`;
+    if (!p.delta) return '';
+    const height = Math.max(1, 60 * p.delta / max);
+    return `<rect class="${color}" x="${fixed(x(i) - .5)}" y="${fixed(230 - height)}" width="1" height="${fixed(height)}"/>`;
   }).join('');
 }
 
-function drawing(data, code, base) {
+// 额比和量柱共用交易分钟，纵轴单独缩放，保留 1 倍基线与上下各 4 个单位的留白。
+function ratioOverlay(day) {
+  const values = day.map(p => p?.ratio).filter(Number.isFinite);
+  if (!values.length) return {body: '', y: () => 0};
+  const low = Math.min(.95, ...values);
+  const high = Math.max(1.05, ...values);
+  const y = value => 174 + (high - value) / (high - low) * 52;
+  const body = `<path class="ratio-base" d="M0 ${fixed(y(1))}H320"/>
+    ${path(day, 'ratio', y)}
+    <circle class="ratio-dot" r="2.5" visibility="hidden"/>`;
+  return {body, y};
+}
+
+function drawing(data, code, base, ratio) {
   const {day, last} = data;
   const close = base || day.find(Boolean).price;
   const range = Math.max(close * .003, ...day.filter(Boolean).map(p => Math.abs(p.price - close))) * 1.08;
   const y = v => 79 - (v - close) * 67 / range;
-  const max = Math.max(1, ...day.map(p => p?.ratio || 0));
-  return `<svg viewBox="0 0 320 233" class="plot" role="img" aria-label="分时价格、分钟成交量和实时额比">
+  const svg = `<svg viewBox="0 0 320 233" class="plot" role="img" aria-label="分时价格、分钟成交量和实时额比">
     <path class="grid" d="M0 12H320M0 45H320M0 113H320M0 146H320M0 170H320M0 230H320M160 12V230"/>
     <path class="baseline" d="M0 79H320"/>
     <text y="10">${price(code, close + range)}</text><text y="76">${price(code, close)}</text>
     <text y="158">${price(code, close - range)}</text>
-    ${path(day, 'price', y)}<circle cx="${x(last)}" cy="${y(day[last].price)}" r="2.5"/>
-    ${volume(day, close)}${path(day, 'ratio', v => 230 - 58 * v / max)}
+    ${path(day, 'price', y)}<circle class="price-dot" cx="${x(last)}" cy="${y(day[last].price)}" r="2.5"/>
+    ${volume(day, close)}${ratio.body}
     <path id="cursor" class="cursor" d=""/></svg>`;
+  return {svg, y};
+}
+
+function moveDot(dot, i, value, y) {
+  if (!dot) return;
+  dot.setAttribute('visibility', value == null ? 'hidden' : 'visible');
+  if (value == null) return;
+  dot.setAttribute('cx', fixed(x(i)));
+  dot.setAttribute('cy', fixed(y(value)));
 }
 
 export function chart(node, data, code, close) {
+  const ratio = ratioOverlay(data.day);
+  const drawingData = drawing(data, code, close, ratio);
+  const summary = data.current ? ratioText(data.ratio) : '仅当日展示';
   node.innerHTML = `<div class="line"><h2>分时</h2><small>${data.stamp}</small></div>
-    <p class="legend"><b>成交量</b>　<em>实时额比 ${ratioText(data.ratio)}</em></p>
-    ${drawing(data, code, close)}
+    <p class="legend"><b>成交量</b>　<em>实时额比 ${summary}</em></p>
+    ${drawingData.svg}
     <div class="line times">09:30<span>11:30 / 13:00</span>15:00</div>
     <p class="reading"></p>`;
+  bindCursor(node, data, code, drawingData.y, ratio.y);
+}
+
+function bindCursor(node, data, code, priceY, ratioY) {
   const plot = node.querySelector('.plot');
+  const priceDot = plot.querySelector('.price-dot');
+  const ratioDot = plot.querySelector('.ratio-dot');
   function select(i) {
     const p = data.day[i];
     if (!p) return;
+    moveDot(priceDot, i, p.price, priceY);
+    moveDot(ratioDot, i, p.ratio, ratioY);
     node.querySelector('#cursor').setAttribute('d', `M${x(i)} 12V230`);
     node.querySelector('.reading').textContent =
-      `${p.time}　${price(code, p.price)}　量 ${amount(p.delta)}手　额比 ${ratioText(p.ratio)}`;
+      `${p.time}　${price(code, p.price)}　量 ${amount(p.delta)}手　实时额比 ${ratioText(p.ratio)}`;
   }
   const inspect = event => {
     const rect = plot.getBoundingClientRect();
