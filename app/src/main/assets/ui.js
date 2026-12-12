@@ -10,11 +10,21 @@ export const label = (stock, q) => esc(q?.name || stock.name || stock.code);
 export const codeText = code => code.toUpperCase();
 export const checked = v => v ? 'checked' : '';
 
-export function amount(v) {
-  if (!Number.isFinite(v)) return '—';
-  if (v >= 1e8) return fixed(v / 1e8) + '亿';
-  return v >= 1e4 ? fixed(v / 1e4) + '万' : fixed(v, 0);
+// 与 watch-stock 一致，成交量以手计，金额以元计，两者保留的小数位不同。
+const moneySteps = [[1e12, '万亿', 2], [1e8, '亿', 1], [1e4, '万', 0]];
+const volumeSteps = [[1e8, '亿', 2], [1e4, '万', 1]];
+
+function scaled(value, steps, suffix = '') {
+  if (!Number.isFinite(value) || !value) return '—';
+  for (const [limit, unit, digits] of steps) {
+    if (Math.abs(value) >= limit) return fixed(value / limit, digits) + unit;
+  }
+  return fixed(value, 0) + suffix;
 }
+
+export const formatMoney = value => scaled(value, moneySteps);
+export const formatVolume = value => scaled(value, volumeSteps);
+export const amount = value => scaled(value, moneySteps, '元');
 
 const paths = {
   mark: 'M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4',

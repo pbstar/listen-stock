@@ -1,14 +1,14 @@
 import {port} from './port.js';
 import {chart, series} from './chart.js';
-import {action, amount, codeText, el, esc, fixed, header, pct, price, tone} from './ui.js';
+import {action, amount, codeText, el, esc, fixed, formatMoney, formatVolume, header, pct, price, tone} from './ui.js';
 
 function metrics(code, q, data) {
   const items = [
     ['今开', price(code, q.open)], ['最高', price(code, q.high)], ['最低', price(code, q.low)],
-    ['昨收', price(code, q.close)], ['成交量（手）', amount(q.volume)], ['成交额', amount(q.amount)],
-    ['昨日同期额', amount(data?.previous)],
+    ['昨收', price(code, q.close)], ['成交量（手）', formatVolume(q.volume)], ['成交额', formatMoney(q.amount)],
+    ['昨日同期额', formatMoney(data?.previous)],
     ['换手率', q.turnover == null ? '—' : fixed(q.turnover) + '%'],
-    ['市盈率', fixed(q.pe)], ['总市值', q.cap > 0 ? amount(q.cap) : '—'], ['封单', q.side ? amount(q.locked) : '—'],
+    ['市盈率', fixed(q.pe)], ['总市值', q.cap > 0 ? formatMoney(q.cap) : '—'], ['封单', q.side ? amount(q.locked) : '—'],
   ];
   return items.map(([k, v]) => `<div><small>${k}</small>${v}</div>`).join('');
 }

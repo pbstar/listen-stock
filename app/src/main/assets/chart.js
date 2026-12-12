@@ -1,4 +1,4 @@
-import {amount, fixed, price, tone} from './ui.js';
+import {fixed, formatMoney, formatVolume, price, tone} from './ui.js';
 
 const slots = Array.from({length: 242}, (_, i) => {
   const m = i < 121 ? 570 + i : 780 + i - 121;
@@ -127,8 +127,8 @@ function bindCursor(node, data, code, priceY) {
     priceDot.setAttribute('cy', fixed(priceY(p.price)));
     node.querySelector('#cursor').setAttribute('d', `M${x(i)} 12V230`);
     tick.textContent = `${p.time}　${price(code, p.price)}`;
-    volume.textContent = `量 ${amount(p.minuteVolume)}手`;
-    turnover.textContent = `额 ${amount(p.minuteAmount)}元`;
+    volume.textContent = `量 ${formatVolume(p.minuteVolume)}手`;
+    turnover.textContent = `额 ${formatMoney(p.minuteAmount)}元`;
   }
   const inspect = event => {
     const rect = plot.getBoundingClientRect();
