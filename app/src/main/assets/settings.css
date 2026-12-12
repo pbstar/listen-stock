@@ -1,19 +1,66 @@
 .tip { margin: 0 6px 14px; }
 .monitor { padding-block: 3px 8px; }
-.monitor fieldset, .alarms fieldset { border: 0; min-width: 0; margin: 0; padding: 0; }
-.monitor fieldset { border-top: 1px solid var(--edge); }
-.monitor fieldset:disabled, .alarms fieldset:disabled { color: var(--muted); filter: grayscale(1); }
+.monitor fieldset { border: 0; min-width: 0; margin: 0; padding: 0; }
+.monitor > fieldset { border-top: 1px solid var(--edge); }
+.monitor fieldset:disabled { color: var(--muted); filter: grayscale(1); }
 .monitor fieldset label { font-size: 15px; }
-.monitor fieldset label:first-child { min-height: 62px; }
+.monitor fieldset label:first-child, .monitor fieldset label:last-child { min-height: 62px; }
 .monitor small { margin-top: 2px; }
+.alarms form { margin: 2px 0 10px; }
 .alarms .line { gap: 8px; }
 .alarms fieldset .line + .line { margin-top: 8px; }
-.alarms fieldset:disabled { opacity: .6; }
-.alarms > small { margin-top: 10px; }
+.alarms fieldset:disabled { opacity: .65; }
+.alarms fieldset:disabled button { opacity: 1; }
 .alarms .result { border-top: 1px solid var(--edge); font-size: 14px; }
 .alarms .result > span { flex: 1; overflow-wrap: anywhere; }
 .alarms .result b { font-weight: 500; }
 .alarms .result button { color: var(--muted); }
-.alarms .icon { width: 18px; }
-#current { white-space: nowrap; }
-#alarmStock { flex: 1; text-overflow: ellipsis; }
+.alarms .icon { width: 18px; height: 18px; flex: none; }
+.picker { padding: 0 12px; text-align: left; font-weight: 500; }
+.picker:active { background: var(--tint); }
+.picker .icon { color: var(--muted); }
+.picker > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#current { white-space: nowrap; margin: 0; font-size: 13px; }
+#alarmStock { width: 100%; min-height: 60px; }
+#direction { min-width: 82px; }
+
+#alarmPicker {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  background: transparent;
+  color: inherit;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+#alarmPicker[open] { display: flex; align-items: flex-end; justify-content: center; }
+#alarmPicker::backdrop { background: #25244252; }
+.sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 42rem;
+  max-height: 78%;
+  padding: 6px 12px 14px;
+  border-radius: 24px 24px 0 0;
+  background: white;
+}
+.sheet > .line { flex: none; min-height: 52px; padding-left: 12px; }
+.sheet > .line button { color: var(--muted); }
+.choices { min-height: 0; overflow-y: auto; overscroll-behavior: none; }
+.choices button {
+  width: 100%;
+  min-height: 52px;
+  padding: 9px 12px;
+  text-align: left;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.choices button[aria-pressed=true] { background: var(--tint); color: var(--accent); }
+.choices .icon { flex: none; stroke-width: 2.4; }

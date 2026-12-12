@@ -2,11 +2,11 @@ import {port} from './port.js';
 import {el, toast} from './ui.js';
 import {home, updateHome} from './home.js';
 import {detail, openDetail} from './detail.js';
-import {addAlarm, settings, syncSettings, updatePrice} from './settings.js';
+import {addAlarm, chooseAlarm, pickAlarm, settings, syncSettings} from './settings.js';
 import {confirmRemoval, manage, messages, results, search} from './screens.js';
 
 const page = el('page');
-const field = id => /** @type {HTMLInputElement | HTMLSelectElement} */ (el(id));
+const field = id => /** @type {HTMLInputElement} */ (el(id));
 const view = {
   tab: localStorage.getItem('tab') === 'sectors' ? 'sectors' : 'mine',
   mine: localStorage.getItem('mine') || '',
@@ -67,6 +67,8 @@ function go(next, symbol) {
 }
 
 function back() {
+  const dialog = document.querySelector('dialog[open]');
+  if (dialog instanceof HTMLDialogElement) return dialog.close();
   if (stack.length) show(...stack.pop());
 }
 
@@ -74,7 +76,7 @@ function back() {
 document.addEventListener('touchstart', event => {
   swipeStart = null;
   if (!stack.length || event.touches.length !== 1) return;
-  if (!(event.target instanceof Element) || event.target.closest('.plot, input, select, textarea')) return;
+  if (!(event.target instanceof Element) || event.target.closest('.plot, input, .picker, textarea')) return;
   const {clientX, clientY} = event.touches[0];
   swipeStart = {x: clientX, y: clientY, scrollY};
 }, {passive: true});
@@ -156,6 +158,8 @@ function sort(key) {
 
 const actions = {
   back, sort, join, remove, voice: toggleVoice,
+  pick: id => pickAlarm(state, id),
+  choose: value => chooseAlarm(state, value),
   cancel: id => change('cancel', id),
   up: symbol => move(symbol, -1),
   down: symbol => move(symbol, 1),
@@ -175,7 +179,7 @@ page.addEventListener('pointerdown', event => {
 page.addEventListener('click', event => {
   if (!(event.target instanceof Element)) return;
   const button = event.target.closest('button[data-act]');
-  if (!(button instanceof HTMLButtonElement)) return;
+  if (!(button instanceof HTMLButtonElement) || button.matches(':disabled')) return;
   const row = button.closest('.watch');
   if (row?.scrollLeft && button.matches('.columns')) {
     row.scrollLeft = 0;
@@ -188,10 +192,6 @@ page.addEventListener('click', event => {
 
 page.addEventListener('change', async event => {
   const input = event.target;
-  if (input instanceof HTMLSelectElement && input.id === 'alarmStock') {
-    field('target').value = '';
-    return updatePrice(state);
-  }
   if (!(input instanceof HTMLInputElement)) return;
   const {group, option} = input.dataset;
   if (!group) return;

@@ -23,7 +23,7 @@ h3 { font-size: 13px; margin: 22px 6px 9px; color: var(--muted); font-weight: 50
 p { margin: 10px 4px; color: var(--muted); font-size: 13px; line-height: 1.65; }
 p:empty { display: none; }
 small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
-button, input, select {
+button, input {
   font: inherit;
   color: inherit;
   border: 0;
@@ -211,9 +211,8 @@ button.active, .live, .new, nav button:last-child[data-act=add] { color: var(--a
 .result, label { min-height: 54px; gap: 6px; }
 .result .name { flex: 1; padding: 8px 0; }
 form { margin: 10px 0; gap: 8px; }
-input:not([type=checkbox]), select { background: #f5f5fb; padding: 0 10px; font-size: 15px; }
+input:not([type=checkbox]), .picker { background: #f5f5fb; padding: 0 10px; font-size: 15px; }
 input:not([type=checkbox]) { flex: 1; width: 0; }
-select { flex-shrink: 0; }
 input[type=checkbox] { accent-color: var(--accent); width: 21px; height: 21px; min-height: 0; }
 input[role=switch] {
   appearance: none;

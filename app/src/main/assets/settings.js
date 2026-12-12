@@ -1,8 +1,10 @@
-import {action, checked, codeText, decimals, el, esc, header, label, price, toast} from './ui.js';
+import {action, checked, codeText, decimals, el, esc, header, icon, label, price, toast} from './ui.js';
 
 const groups = {indices: '大盘', sectors: '板块', mine: '自选'};
-const options = {large: '大单监控', lock: '封单监控', alarm: '价格闹钟'};
-const select = id => /** @type {HTMLSelectElement} */ (el(id));
+const options = {large: '大单监控', lock: '封单监控'};
+const directions = [{value: 'above', title: '涨至'}, {value: 'below', title: '跌至'}];
+const field = id => /** @type {HTMLButtonElement | HTMLInputElement} */ (el(id));
+const pickerDialog = () => /** @type {HTMLDialogElement} */ (el('alarmPicker'));
 
 function option(key, item, title, prefs, hint = '') {
   return `<label class="line">
@@ -14,31 +16,75 @@ function option(key, item, title, prefs, hint = '') {
 function monitorPanel(s, key) {
   const prefs = s.book.monitor[key];
   const hint = `近 1 分钟涨跌达到 ${s.thresholds[key]}%`;
-  const extra = key === 'mine' ? Object.entries(options).map(([item, title]) =>
-    option(key, item, title, prefs)).join('') : '';
+  const mine = key === 'mine';
   return `<section class="panel monitor">
     <label class="line"><h2>${groups[key]}</h2>
       <input type="checkbox" role="switch" data-group="${key}" data-option="enabled" ${checked(prefs.enabled)}>
     </label>
     <fieldset id="${key}Options" aria-label="${groups[key]}监控" ${prefs.enabled ? '' : 'disabled'}>
-      ${option(key, 'rapid', '快速涨跌', prefs, hint)}${extra}
+      ${option(key, 'rapid', '快速涨跌', prefs, hint)}
+      ${mine ? Object.entries(options).map(([item, title]) => option(key, item, title, prefs)).join('') : ''}
+      ${mine ? option(key, 'alarm', '价格闹钟', prefs, '<span id="alarmStatus"></span>') : ''}
     </fieldset>
+    ${mine ? `<div class="alarms">${alarmForm(s)}<div id="alarms"></div></div>` : ''}
   </section>`;
 }
 
+function stockChoice(s, item) {
+  return {value: item.code, title: `${label(item, s.quotes[item.code])}<small>${codeText(item.code)}</small>`};
+}
+
+function picker(id, title, choice, extra = '') {
+  return `<button type="button" id="${id}" class="picker line" data-act="pick" data-code="${id}"
+    title="${title}" value="${choice.value}" aria-haspopup="dialog" aria-controls="alarmPicker">
+    <span>${choice.title}</span>${extra}${icon('down')}</button>`;
+}
+
 function alarmForm(s) {
-  const stocks = s.book.stocks;
-  if (!stocks.length) return '<p>添加自选标的后即可设置价格闹钟。</p>';
-  const choices = stocks.map(item =>
-    `<option value="${item.code}">${label(item, s.quotes[item.code])} · ${codeText(item.code)}</option>`);
+  const first = s.book.stocks[0];
+  if (!first) return '<p>添加自选标的后即可设置价格闹钟。</p>';
   return `<form id="alarmForm"><fieldset id="alarmFields">
-    <div class="line"><select aria-label="自选标的" id="alarmStock">${choices.join('')}</select>
-      <small id="current"></small></div>
-    <div class="line"><select id="direction" aria-label="方向">
-      <option value="above">涨至</option><option value="below">跌至</option></select>
+    ${picker('alarmStock', '选择自选标的', stockChoice(s, first), '<small id="current"></small>')}
+    <div class="line">${picker('direction', '选择涨跌方向', directions[0])}
       <input id="target" inputmode="decimal" aria-label="目标价" placeholder="目标价" required>
       <button class="primary">添加</button></div>
   </fieldset></form>`;
+}
+
+function choiceRow(item, current) {
+  const selected = item.value === current;
+  return `<button type="button" class="line" data-act="choose" data-code="${item.value}"
+    aria-pressed="${selected}" ${selected ? 'autofocus' : ''}>
+    <span>${item.title}</span>${selected ? icon('check') : ''}</button>`;
+}
+
+export function pickAlarm(s, id) {
+  const dialog = pickerDialog(), trigger = field(id);
+  const items = id === 'alarmStock' ? s.book.stocks.map(item => stockChoice(s, item)) : directions;
+  dialog.dataset.field = id;
+  dialog.innerHTML = `<div class="sheet">
+    <div class="line"><h2 id="pickerTitle">${trigger.title}</h2>
+      <button type="button" data-act="back" aria-label="关闭">${icon('close')}</button></div>
+    <div class="choices">${items.map(item => choiceRow(item, trigger.value)).join('')}</div>
+  </div>`;
+  dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
+  dialog.showModal();
+  dialog.querySelector('[aria-pressed="true"]')?.scrollIntoView({block: 'nearest'});
+}
+
+export function chooseAlarm(s, value) {
+  const dialog = pickerDialog(), id = dialog.dataset.field;
+  const trigger = field(id);
+  if (trigger.value !== value) {
+    const stock = id === 'alarmStock';
+    const item = stock ? stockChoice(s, s.book.stocks.find(item => item.code === value)) :
+      directions.find(item => item.value === value);
+    trigger.value = value;
+    trigger.firstElementChild.innerHTML = item.title;
+    if (stock) field('target').value = '';
+    updatePrice(s);
+  }
+  dialog.close();
 }
 
 function alarmList(s) {
@@ -55,15 +101,12 @@ function alarmList(s) {
 export function settings(s) {
   return header('设置') + `<p class="tip">开启的分组在交易时段后台刷新，勾选的项目触发时发送提醒。板块监控以 A 股 ETF 为准。</p>
     ${Object.keys(groups).map(key => monitorPanel(s, key)).join('')}
-    <section class="panel alarms"><div class="line"><h2>价格闹钟</h2><small id="alarmStatus"></small></div>
-      ${alarmForm(s)}<div id="alarms"></div>
-      <small>到价提醒一次后自动移除。暂停监控会保留已有闹钟。</small>
-    </section>`;
+    <dialog id="alarmPicker" aria-labelledby="pickerTitle"></dialog>`;
 }
 
-export function updatePrice(s) {
+function updatePrice(s) {
   if (!el('alarmStock')) return;
-  const code = select('alarmStock').value;
+  const code = field('alarmStock').value;
   el('current').textContent = '现价 ' + price(code, s.quotes[code]?.price);
 }
 
@@ -79,16 +122,18 @@ export function syncSettings(s) {
   }
   const active = prefs.mine.enabled && prefs.mine.alarm;
   el('alarmFields')?.toggleAttribute('disabled', !active);
-  el('alarmStatus').textContent = active ? `${s.book.alarms.length} 个待触发` : '请开启自选及价格闹钟';
+  const count = s.book.alarms.length;
+  el('alarmStatus').textContent = active ? `${count} 个待触发 · 到价提醒一次` :
+    count ? `已暂停 · 保留 ${count} 个闹钟` : '开启后可添加到价提醒';
   el('alarms').innerHTML = alarmList(s);
   updatePrice(s);
 }
 
 export async function addAlarm(s, change) {
-  const code = select('alarmStock').value;
-  const input = /** @type {HTMLInputElement} */ (el('target'));
+  const code = field('alarmStock').value;
+  const input = field('target');
   const raw = input.value.trim(), target = Number(raw);
-  const above = select('direction').value === 'above';
+  const above = field('direction').value === 'above';
   const current = s.quotes[code]?.price;
   if (!/^\d+(\.\d+)?$/.test(raw) || !Number.isFinite(target) || target <= 0 ||
       (raw.split('.')[1] || '').length > decimals(code)) {

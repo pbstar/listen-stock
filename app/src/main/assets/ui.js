@@ -42,6 +42,7 @@ const paths = {
   manage: 'M4 6h16M4 12h11M4 18h7m5-1 2 2 4-5',
   up: 'M6 15l6-6 6 6',
   down: 'M6 9l6 6 6-6',
+  check: 'M5 12l4.5 4.5L19 7',
   refresh: 'M20 10A8 8 0 1 0 19 16M20 4v6h-6',
   cancel: 'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
   close: 'M6 6l12 12M6 18 18 6',
