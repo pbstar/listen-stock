@@ -24,7 +24,12 @@ function scaled(value, steps, suffix = '') {
 
 export const formatMoney = value => scaled(value, moneySteps);
 export const formatVolume = value => scaled(value, volumeSteps);
-export const amount = value => scaled(value, moneySteps, '元');
+
+export function lockAmount(q) {
+  if (q?.side !== '涨停' && q?.side !== '跌停') return '';
+  if (!Number.isFinite(q.locked) || q.locked <= 0) return '';
+  return scaled(q.locked, moneySteps, '元');
+}
 
 const paths = {
   mark: 'M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4',

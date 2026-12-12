@@ -1,15 +1,20 @@
 import {port} from './port.js';
 import {chart, series} from './chart.js';
-import {action, amount, codeText, el, esc, fixed, formatMoney, formatVolume, header, pct, price, tone} from './ui.js';
+import {action, codeText, el, esc, fixed, formatMoney, formatVolume, header, lockAmount, pct, price, tone} from './ui.js';
 
-function metrics(code, q, data) {
+function metrics(code, q, data, live) {
   const items = [
     ['今开', price(code, q.open)], ['最高', price(code, q.high)], ['最低', price(code, q.low)],
     ['昨收', price(code, q.close)], ['成交量（手）', formatVolume(q.volume)], ['成交额', formatMoney(q.amount)],
     ['昨日同期额', formatMoney(data?.previous)],
     ['换手率', q.turnover == null ? '—' : fixed(q.turnover) + '%'],
-    ['市盈率', fixed(q.pe)], ['总市值', q.cap > 0 ? formatMoney(q.cap) : '—'], ['封单', q.side ? amount(q.locked) : '—'],
+    ['市盈率', fixed(q.pe)], ['总市值', q.cap > 0 ? formatMoney(q.cap) : '—'],
   ];
+  // 盘口与详情独立刷新，开板或跨交易日后不能沿用旧封单。
+  const locked = lockAmount(live);
+  if (locked && live.price === q.price && live.time.slice(0, 10) === q.time.slice(0, 10)) {
+    items.push(['封单', locked]);
+  }
   return items.map(([k, v]) => `<div><small>${k}</small>${v}</div>`).join('');
 }
 
@@ -39,10 +44,10 @@ function render(model) {
   const {state, code, full, data, failed, stale} = model;
   const live = state.quotes[code];
   const fresh = !full || live?.time >= full.time ? live : full;
-  const q = {...full, ...fresh, side: live?.side, locked: live?.locked};
+  const q = {...full, ...fresh};
   el('summary').innerHTML = summary(state, code, q);
   el('detailError').textContent = failed ? '详细行情更新失败' : stale ? '分时更新失败' : '';
-  el('metrics').innerHTML = metrics(code, q, data);
+  el('metrics').innerHTML = metrics(code, q, data, live);
   if (data && model.lastClose !== q.close) {
     chart(el('chart'), data, code, q.close);
     model.lastClose = q.close;

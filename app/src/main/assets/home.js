@@ -1,4 +1,4 @@
-import {action, amount, codeText, el, esc, icon, label, pct, price, tone} from './ui.js';
+import {action, codeText, el, esc, icon, label, lockAmount, pct, price, tone} from './ui.js';
 
 function masthead(s) {
   const unread = s.book.unread;
@@ -55,7 +55,8 @@ function watchContent(item, q, hasAlarm) {
   const title = monitored ? `<span class="monitored"><span>${name}</span>
     <span class="monitor-tag" role="img" aria-label="已开启监控">监</span></span>` : name;
   const color = tone(q?.pct);
-  const note = q?.side ? `<small>${q.side} ${amount(q.locked)}</small>` : '';
+  const locked = lockAmount(q);
+  const note = locked ? `<small class="lock-amount ${color}">封${locked}</small>` : '';
   return `<span class="name">${title}<small>${codeText(code)}</small></span>
     <span class="quote ${color}">${price(code, q?.price)}</span>
     <span><b class="chip ${color}">${pct(q?.pct)}</b>${note}</span>`;
