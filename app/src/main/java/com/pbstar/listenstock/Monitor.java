@@ -4,11 +4,11 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -16,42 +16,84 @@ import org.json.JSONObject;
 final class Monitor {
     private final Map<String, JSONObject> prior = new HashMap<>();
     private final Map<String, List<JSONObject>> history = new HashMap<>();
+    private final Map<String, RapidMoves> moves = new HashMap<>();
+    private final MarketFeed feed;
+    private final WatchBook book;
     private String date = "";
+
+    Monitor(MarketFeed feed, WatchBook book) {
+        this.feed = feed;
+        this.book = book;
+    }
 
     void reset() {
         prior.clear();
         history.clear();
+        moves.clear();
     }
 
-    void retain(JSONArray stocks) throws JSONException {
-        Set<String> locks = new HashSet<>(), large = new HashSet<>();
-        for (int i = 0; i < stocks.length(); i++) {
-            JSONObject item = stocks.getJSONObject(i);
-            if (item.optBoolean("lock")) locks.add(item.getString("code"));
-            if (item.optBoolean("large")) large.add(item.getString("code"));
-        }
-        prior.keySet().retainAll(locks);
-        history.keySet().retainAll(large);
+    void retain() {
+        Set<String> stocks = book.codes();
+        if (!book.watches("mine", "lock")) prior.clear();
+        if (!book.watches("mine", "large")) history.clear();
+        prior.keySet().retainAll(stocks);
+        history.keySet().retainAll(stocks);
+        moves.keySet().removeIf(code -> rapidGroup(code, stocks) == null);
     }
 
-    JSONArray check(WatchBook book, JSONObject quotes, MarketTime now) throws JSONException {
+    JSONArray check(JSONObject quotes, MarketTime now) throws JSONException {
         if (!now.date.equals(date)) reset();
         date = now.date;
         JSONArray alerts = new JSONArray();
-        if (!now.open) return alerts;
-        for (int i = 0; i < book.stocks().length(); i++) {
-            JSONObject item = book.stocks().getJSONObject(i);
-            String code = item.getString("code");
-            JSONObject q = quotes.optJSONObject(code);
-            if (q == null || !q.optString("time").startsWith(date) || !q.optBoolean("traded", true)) continue;
-            String name = q.getString("name");
-            alarms(book.alarms(), alerts, code, name, q.getDouble("price"));
-            if (now.auction || !q.has("side")) continue;
-            if (item.optBoolean("lock")) add(alerts, code, name, "lock", lock(prior.put(code, q), q));
-            if (item.optBoolean("large") && now.stable) add(alerts, code, name, "large", large(code, q));
+        if (!now.open || !book.needsBackground()) return alerts;
+        Set<String> stocks = book.codes();
+        Iterator<String> codes = quotes.keys();
+        while (codes.hasNext()) {
+            String code = codes.next();
+            JSONObject q = quotes.getJSONObject(code);
+            if (!q.optString("time").startsWith(date) || !q.optBoolean("traded", true)) continue;
+            String group = rapidGroup(code, stocks);
+            if (group != null && "盘中".equals(now.cnSession)) rapid(alerts, group, code, q);
+            if (book.enabled("mine") && stocks.contains(code)) watch(alerts, code, q, now);
         }
         book.record(alerts);
         return alerts;
+    }
+
+    // 指数或板块 ETF 同时在自选中时，采用更灵敏的专属阈值，只提醒一次。
+    private String rapidGroup(String code, Set<String> stocks) {
+        if (feed.indices.contains(code) && book.watches("indices", "rapid")) return "indices";
+        if (feed.sectors.containsKey(code) && book.watches("sectors", "rapid")) return "sectors";
+        return stocks.contains(code) && book.watches("mine", "rapid") ? "mine" : null;
+    }
+
+    private void rapid(JSONArray alerts, String group, String code, JSONObject q) throws JSONException {
+        String name = q.getString("name");
+        double threshold = RapidMoves.STOCK;
+        if ("indices".equals(group)) threshold = RapidMoves.INDEX;
+        if ("sectors".equals(group)) {
+            name = feed.sectors.get(code) + "板块";
+            threshold = RapidMoves.SECTOR;
+        }
+        RapidMoves window = moves.computeIfAbsent(code, key -> new RapidMoves());
+        add(alerts, group, code, name, "rapid", window.check(seconds(q), q.getDouble("price"), threshold));
+    }
+
+    private void watch(JSONArray alerts, String code, JSONObject q, MarketTime now) throws JSONException {
+        String name = q.getString("name");
+        if (book.watches("mine", "alarm")) {
+            alarms(book.alarms(), alerts, code, name, q.getDouble("price"));
+        }
+        if (now.auction || !q.has("side")) return;
+        if (book.watches("mine", "lock")) {
+            JSONObject previous = prior.get(code);
+            if (previous == null || seconds(q) > seconds(previous)) {
+                add(alerts, "mine", code, name, "lock", lock(prior.put(code, q), q));
+            }
+        }
+        if (book.watches("mine", "large") && now.stable) {
+            add(alerts, "mine", code, name, "large", large(code, q));
+        }
     }
 
     private void alarms(JSONArray alarms, JSONArray alerts, String code, String name, double price)
@@ -62,15 +104,15 @@ final class Monitor {
             boolean above = alarm.getBoolean("above");
             double target = alarm.getDouble("target");
             if (above ? price < target : price > target) continue;
-            add(alerts, code, name, "alarm", "现价 " + price + (above ? "，已涨至 " : "，已跌至 ") + target);
+            add(alerts, "mine", code, name, "alarm", "现价 " + price + (above ? "，已涨至 " : "，已跌至 ") + target);
             alarms.remove(i);
         }
     }
 
-    private void add(JSONArray alerts, String code, String name, String type, String body)
+    private void add(JSONArray alerts, String group, String code, String name, String type, String body)
             throws JSONException {
         if (body.isEmpty()) return;
-        alerts.put(new JSONObject().put("type", type).put("code", code).put("name", name)
+        alerts.put(new JSONObject().put("group", group).put("type", type).put("code", code).put("name", name)
                 .put("body", body).put("time", System.currentTimeMillis()));
     }
 
@@ -105,12 +147,12 @@ final class Monitor {
         double move = Math.round((q.optDouble("price") - prev.optDouble("price")) * 1000) / 1000.0;
         if (avg < 0 || last < 2e6 || delta < Math.max(1e6, avg)
                 || Math.abs(move) < prev.optDouble("price") * 0.001) return "";
-        double ratio = last / avg;
+        double ratio = avg > 0 ? last / avg : Double.POSITIVE_INFINITY;
         boolean huge = (ratio > 5 && delta > 7e6) || (ratio > 9 && delta > 3e6);
         return (huge ? "超大单" : "大单") + (move > 0 ? "买入" : "卖出") + "约 " + money(delta);
     }
 
-    private long seconds(JSONObject q) {
+    private int seconds(JSONObject q) {
         try {
             return LocalDateTime.parse(q.optString("time").replace(' ', 'T')).toLocalTime().toSecondOfDay();
         } catch (DateTimeParseException e) {

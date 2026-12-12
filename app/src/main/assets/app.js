@@ -1,8 +1,9 @@
 import {port} from './port.js';
-import {el, price, decimals, toast} from './ui.js';
+import {el, toast} from './ui.js';
 import {home, updateHome} from './home.js';
 import {detail, openDetail} from './detail.js';
-import {alarmList, confirmRemoval, edit, manage, messages, results, search, settings} from './screens.js';
+import {addAlarm, settings, syncSettings, updatePrice} from './settings.js';
+import {confirmRemoval, manage, messages, results, search} from './screens.js';
 
 const page = el('page');
 const field = id => /** @type {HTMLInputElement | HTMLSelectElement} */ (el(id));
@@ -23,7 +24,6 @@ const screens = {
   manage: () => manage(state),
   add: search,
   detail: () => detail(code),
-  edit: () => edit(state, code),
   close: () => confirmRemoval(state, code),
 };
 
@@ -39,6 +39,7 @@ function render() {
     updateHome(state, view);
     el('rows').scrollTop = offsets[view.tab];
   }
+  if (screen === 'settings') syncSettings(state);
   if (screen === 'detail') controller = openDetail(code, state);
   // 首屏恢复和切换首页 Tab 都会走 render，但不会走 show。
   port.screen(screen, screen === 'home' ? view.tab === 'sectors' : !!controller?.sector);
@@ -92,22 +93,13 @@ document.addEventListener('touchend', event => {
   back();
 }, {passive: false});
 
-function syncVoice(enabled) {
-  el('voiceOptions').toggleAttribute('disabled', !enabled);
-  el('voiceStatus').textContent = enabled ? state.speechStatus : '';
-}
-
 // 行情快照到达时不替换编辑表单，否则会清空草稿并收起输入法。
 function sync() {
   if (!page.dataset.screen) return render();
   if (screen === 'home') return updateHome(state, view);
   if (screen === 'manage') return render();
   if (screen === 'detail') controller.update(state);
-  if (screen === 'edit') {
-    el('current').textContent = '现价 ' + price(code, state.quotes[code]?.price);
-    el('alarms').innerHTML = alarmList(state, code);
-  }
-  if (screen === 'settings') syncVoice(state.book.voice.enabled);
+  if (screen === 'settings') syncSettings(state);
   if (screen === 'bell' && state.book.unread) {
     unread += state.book.unread;
     render();
@@ -126,8 +118,12 @@ async function change(action, data) {
   return !!ok;
 }
 
-function updateStock(patch) {
-  return change('stocks', stocks().map(item => item.code === code ? {...item, ...patch} : item));
+async function toggleVoice() {
+  const enabled = !state.book.voice;
+  if (!await change('voice', {enabled})) return;
+  const active = Object.values(state.book.monitor).some(group => group.enabled);
+  if (enabled && !active) return toast('语音已开启，请在设置中启用监控');
+  toast(enabled ? '已开启监控语音播报' : '已关闭语音播报');
 }
 
 async function join(symbol) {
@@ -160,7 +156,7 @@ function sort(key) {
 }
 
 const actions = {
-  back, sort, join, remove,
+  back, sort, join, remove, voice: toggleVoice,
   cancel: id => change('cancel', id),
   up: symbol => move(symbol, -1),
   down: symbol => move(symbol, 1),
@@ -193,16 +189,14 @@ page.addEventListener('click', event => {
 
 page.addEventListener('change', async event => {
   const input = event.target;
-  if (!(input instanceof HTMLInputElement)) return;
-  const {flag, voice} = input.dataset;
-  if (flag && !await updateStock({[flag]: input.checked})) input.checked = !input.checked;
-  if (!voice) return;
-  const prefs = {...state.book.voice, [voice]: input.checked};
-  if (voice === 'enabled') syncVoice(input.checked);
-  if (!await change('voice', prefs) && input.isConnected) {
-    input.checked = state.book.voice[voice];
-    syncVoice(state.book.voice.enabled);
+  if (input instanceof HTMLSelectElement && input.id === 'alarmStock') {
+    field('target').value = '';
+    return updatePrice(state);
   }
+  if (!(input instanceof HTMLInputElement)) return;
+  const {group, option} = input.dataset;
+  if (!group) return;
+  if (!await change('monitor', {group, option, value: input.checked}) && input.isConnected) syncSettings(state);
 });
 
 async function lookup() {
@@ -221,28 +215,12 @@ async function lookup() {
   el('results').innerHTML = results(rows, stocks());
 }
 
-async function addAlarm() {
-  const input = field('target'), raw = input.value.trim();
-  const above = field('direction').value === 'above';
-  const target = Number(raw), current = state.quotes[code]?.price;
-  if (!/^\d+(\.\d+)?$/.test(raw) || !Number.isFinite(target) || target <= 0 ||
-      (raw.split('.')[1] || '').length > decimals(code)) {
-    return toast(`请输入正数，最多 ${decimals(code)} 位小数`);
-  }
-  if (current && (above ? target <= current : target >= current)) {
-    return toast(above ? '目标价须高于现价' : '目标价须低于现价');
-  }
-  const same = a => a.code === code && a.above === above && a.target === target;
-  if (state.book.alarms.some(same)) return toast('已设置相同闹钟');
-  if (await change('alarm', {above, target, code})) input.value = '';
-}
-
 page.addEventListener('submit', event => {
   event.preventDefault();
   if (!(event.target instanceof HTMLFormElement)) return;
   const id = event.target.id;
   if (id === 'search') lookup();
-  if (id === 'alarmForm') addAlarm();
+  if (id === 'alarmForm') addAlarm(state, change);
 });
 
 window.portState = json => { state = JSON.parse(json); sync(); };

@@ -4,7 +4,9 @@ import android.content.Context;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -12,7 +14,8 @@ import org.json.JSONObject;
 
 final class MarketFeed {
     final JSONObject catalog;
-    final Set<String> china = new LinkedHashSet<>();
+    final Set<String> indices = new LinkedHashSet<>();
+    final Map<String, String> sectors = new LinkedHashMap<>();
     final Set<String> america = new LinkedHashSet<>();
 
     MarketFeed(Context context) {
@@ -21,18 +24,28 @@ final class MarketFeed {
             StringBuilder raw = new StringBuilder();
             for (String s; (s = reader.readLine()) != null;) raw.append(s);
             catalog = new JSONObject(raw.toString());
-            JSONArray indices = catalog.getJSONArray("indices");
-            JSONArray sectors = catalog.getJSONArray("sectors");
-            for (int i = 0; i < indices.length(); i++) china.add(indices.getJSONObject(i).getString("code"));
-            for (int i = 0; i < sectors.length(); i++) {
-                JSONObject item = sectors.getJSONObject(i);
-                china.add(item.getString("cn"));
+            JSONArray indexList = catalog.getJSONArray("indices");
+            JSONArray sectorList = catalog.getJSONArray("sectors");
+            for (int i = 0; i < indexList.length(); i++) {
+                indices.add(indexList.getJSONObject(i).getString("code"));
+            }
+            for (int i = 0; i < sectorList.length(); i++) {
+                JSONObject item = sectorList.getJSONObject(i);
+                sectors.put(item.getString("cn"), item.getString("name"));
                 JSONArray us = item.getJSONArray("us");
                 for (int j = 0; j < us.length(); j++) america.add(us.getString(j));
             }
         } catch (IOException | JSONException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    Set<String> chinaCodes(WatchBook book, boolean foreground) {
+        Set<String> codes = new LinkedHashSet<>();
+        if (foreground || book.enabled("indices")) codes.addAll(indices);
+        if (foreground || book.enabled("sectors")) codes.addAll(sectors.keySet());
+        if (foreground || book.enabled("mine")) codes.addAll(book.codes());
+        return codes;
     }
 
     JSONObject fetch(boolean us, Set<String> codes, MarketTime now) throws IOException, JSONException {

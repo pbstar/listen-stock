@@ -3,10 +3,14 @@ import {action, codeText, el, esc, icon, label, lockAmount, pct, price, tone} fr
 function masthead(s) {
   const unread = s.book.unread;
   const badge = unread ? `<b class="badge">${unread > 99 ? '99+' : unread}</b>` : '';
+  const speaking = s.book.voice;
   const status = s.cnError ? '更新失败' : s.cnSession;
   return `<header class="brand"><i>${icon('mark')}</i><h1>摸鱼听盘</h1>
+    <button data-act="voice" role="switch" aria-label="语音播报" aria-checked="${speaking}" class="${speaking ? 'active' : ''}">
+      ${icon(speaking ? 'speaker' : 'muted')}</button>
     <button data-act="bell" aria-label="消息，${unread} 条未读">${icon('bell')}${badge}</button>
     ${action('settings', '设置')}</header>
+    ${speaking && s.speechStatus ? `<p class="speech-status">${esc(s.speechStatus)}</p>` : ''}
     <section class="market">
       <div class="line"><h2>大盘</h2><button data-act="refresh" class="stamp">
         <span class="${s.open && !s.cnError ? 'live' : ''}">${status}</span>${s.cnTime || (s.cnError ? '点此重试' : '正在更新')}${icon('refresh')}
@@ -41,23 +45,16 @@ function watchRow(code) {
   row.className = 'watch';
   row.dataset.code = code;
   row.innerHTML = `<button class="columns" data-act="detail" data-code="${code}"></button>
-    <div class="drawer">
-      <button data-act="edit" data-code="${code}">监控</button>
-      <button data-act="close" data-code="${code}">移除</button>
-    </div>`;
+    <button class="delete" data-act="close" data-code="${code}">删除</button>`;
   return row;
 }
 
-function watchContent(item, q, hasAlarm) {
+function watchContent(item, q) {
   const code = item.code;
-  const name = label(item, q);
-  const monitored = item.large || item.lock || hasAlarm;
-  const title = monitored ? `<span class="monitored"><span>${name}</span>
-    <span class="monitor-tag" role="img" aria-label="已开启监控">监</span></span>` : name;
   const color = tone(q?.pct);
   const locked = lockAmount(q);
   const note = locked ? `<small class="lock-amount ${color}">封${locked}</small>` : '';
-  return `<span class="name">${title}<small>${codeText(code)}</small></span>
+  return `<span class="name">${label(item, q)}<small>${codeText(code)}</small></span>
     <span class="quote ${color}">${price(code, q?.price)}</span>
     <span><b class="chip ${color}">${pct(q?.pct)}</b>${note}</span>`;
 }
@@ -71,13 +68,12 @@ function updateMine(list, s, order) {
     return;
   }
   list.querySelector('.empty')?.remove();
-  const alarmCodes = new Set(s.book.alarms.map(alarm => alarm.code));
   const existing = new Map();
   for (const row of list.children) existing.set(row.dataset.code, row);
   rows.forEach((item, i) => {
     const row = existing.get(item.code) || watchRow(item.code);
     existing.delete(item.code);
-    row.firstElementChild.innerHTML = watchContent(item, s.quotes[item.code], alarmCodes.has(item.code));
+    row.firstElementChild.innerHTML = watchContent(item, s.quotes[item.code]);
     if (list.children[i] !== row) list.insertBefore(row, list.children[i] || null);
   });
   for (const row of existing.values()) row.remove();

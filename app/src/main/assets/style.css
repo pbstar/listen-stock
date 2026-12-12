@@ -167,6 +167,8 @@ button.active, .live, .new, nav button:last-child[data-act=add] { color: var(--a
 .titles button { padding: 0; text-align: right; }
 .watch, .sector, .message + .message, .result, label + label { border-top: 1px solid var(--edge); }
 .watch {
+  /* 从右端开始滚动，向右滑时露出左侧的删除按钮。 */
+  direction: rtl;
   display: flex;
   overflow-x: auto;
   overscroll-behavior-x: none;
@@ -174,11 +176,10 @@ button.active, .live, .new, nav button:last-child[data-act=add] { color: var(--a
   scrollbar-width: none;
 }
 .watch::-webkit-scrollbar { display: none; }
-.watch .columns { flex: 0 0 100%; scroll-snap-align: start; }
-.drawer { display: flex; flex: none; scroll-snap-align: end; }
-.drawer button { width: 72px; border-radius: 0; font-size: 14px; color: white; background: var(--accent); }
-.drawer button[data-act=close] { background: var(--up); }
-.drawer button:active { opacity: .8; }
+.watch .columns { direction: ltr; flex: 0 0 100%; scroll-snap-align: start; }
+.watch .delete { width: 72px; border-radius: 0; color: white; background: var(--up); scroll-snap-align: end; }
+.watch .delete:active { opacity: .8; }
+.speech-status { margin: 0 8px 8px; font-size: 12px; }
 .watch .columns, .sector { min-height: 68px; padding-block: 9px; }
 .quote, .sector b { font-size: 16px; font-weight: 550; }
 .chip {
@@ -192,18 +193,6 @@ button.active, .live, .new, nav button:last-child[data-act=add] { color: var(--a
   justify-self: end;
 }
 .columns small { margin-top: 3px; font-size: 11px; }
-.monitored { display: flex; align-items: center; gap: 5px; }
-.monitored > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.monitor-tag {
-  flex: none;
-  padding: 0 3px;
-  border-radius: 4px;
-  background: var(--tint);
-  color: var(--accent);
-  font-size: 11px;
-  line-height: 17px;
-  font-weight: 500;
-}
 .lock-amount {
   width: fit-content;
   min-width: 76px;
@@ -217,9 +206,6 @@ button.active, .live, .new, nav button:last-child[data-act=add] { color: var(--a
 .result, label { min-height: 54px; gap: 6px; }
 .result .name { flex: 1; padding: 8px 0; }
 form { margin: 10px 0; gap: 8px; }
-#voiceOptions { margin: 0; padding: 0; border: 0; min-width: 0; }
-#voiceOptions h3:first-child { margin-top: 8px; }
-#voiceOptions:disabled { color: var(--muted); filter: grayscale(1); }
 input:not([type=checkbox]), select { background: #f5f5fb; padding: 0 10px; font-size: 15px; }
 input:not([type=checkbox]) { flex: 1; width: 0; }
 select { flex-shrink: 0; }

@@ -5,7 +5,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import java.io.IOException;
-import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -25,7 +24,7 @@ final class MarketEngine {
     private final ExecutorService workers = Executors.newFixedThreadPool(2);
     private final WatchBook book;
     private final MarketFeed feed;
-    private final Monitor monitor = new Monitor();
+    private final Monitor monitor;
     private final Runnable tick = this::poll;
     private final Runnable usTick = () -> pollUs(false);
     private final JSONObject state = new JSONObject();
@@ -40,13 +39,16 @@ final class MarketEngine {
         this.context = context;
         book = new WatchBook(context);
         feed = new MarketFeed(context);
+        monitor = new Monitor(feed, book);
         try {
-            state.put("book", book.data).put("catalog", feed.catalog)
+            state.put("book", book.data).put("catalog", feed.catalog).put("thresholds", RapidMoves.thresholds())
                     .put("quotes", new JSONObject()).put("weighted", new JSONObject());
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
     }
+
+    boolean needsBackground() { return book.needsBackground(); }
 
     void attach(Listener page) {
         listener = page;
@@ -69,27 +71,26 @@ final class MarketEngine {
     }
 
     private void lifecycle() {
-        boolean run = listener != null || service != null;
+        boolean run = listener != null || (service != null && needsBackground());
         if (run == started) return;
         started = run;
-        if (run) {
-            syncVoice();
-            main.postDelayed(tick, INTERVAL_MS);
-        } else {
+        syncVoice();
+        if (run) main.postDelayed(tick, INTERVAL_MS);
+        else {
             main.removeCallbacks(tick);
+            repeat = false;
             monitor.reset();
-            syncVoice();
         }
     }
 
     private void syncVoice() {
-        if (!started || !book.voice().optBoolean("enabled")) {
+        if (!started || !book.voice() || !needsBackground()) {
             if (announcer != null) announcer.close();
             announcer = null;
         } else if (announcer == null) {
             announcer = new Announcer(context, this::publish);
         } else {
-            announcer.reset();
+            announcer.retain(book);
         }
     }
 
@@ -120,45 +121,48 @@ final class MarketEngine {
         main.postDelayed(usTick, INTERVAL_MS);
     }
 
+    private void refreshChina() {
+        if (cnBusy) repeat = true;
+        else request(false, new MarketTime());
+    }
+
     void refresh() {
-        MarketTime now = new MarketTime();
-        request(false, now);
+        // 回到前台时，进行中的后台请求可能只包含一个分组。
+        refreshChina();
         updateUsPolling();
         main.removeCallbacks(tick);
         main.postDelayed(tick, INTERVAL_MS);
     }
 
     void change(String action, String json) throws JSONException {
-        Set<String> before = book.codes();
+        boolean stocks = "stocks".equals(action);
+        Set<String> before = stocks ? book.codes() : null;
         book.change(action, json);
-        if ("voice".equals(action)) syncVoice();
-        if ("stocks".equals(action)) {
-            monitor.retain(book.stocks());
-            if (!before.containsAll(book.codes())) {
-                if (cnBusy) repeat = true;
-                else request(false, new MarketTime());
-            }
-        }
+        boolean rulesChanged = stocks || "monitor".equals(action);
+        if (rulesChanged) monitor.retain();
+        if (rulesChanged || "voice".equals(action)) syncVoice();
+        if (stocks && !before.containsAll(book.codes())) refreshChina();
         publish();
     }
 
     private void request(boolean us, MarketTime now) {
         if (!started || (us ? usBusy : cnBusy)) return;
+        boolean foreground = listener != null;
+        Set<String> codes = us ? feed.america : feed.chinaCodes(book, foreground);
+        if (codes.isEmpty()) return;
         if (us) usBusy = true;
         else cnBusy = true;
-        Set<String> codes = us ? feed.america : new LinkedHashSet<>(feed.china);
-        if (!us) codes.addAll(book.codes());
         workers.execute(() -> {
             try {
                 JSONObject rows = feed.fetch(us, codes, now);
-                main.post(() -> received(us, rows, now));
+                main.post(() -> received(us, rows, now, foreground));
             } catch (IOException | JSONException | RuntimeException e) {
-                main.post(() -> received(us, new JSONObject(), now));
+                main.post(() -> received(us, new JSONObject(), now, foreground));
             }
         });
     }
 
-    private void received(boolean us, JSONObject rows, MarketTime now) {
+    private void received(boolean us, JSONObject rows, MarketTime now, boolean foreground) {
         if (us) usBusy = false;
         else cnBusy = false;
         if (!started || (us && !usVisible())) return;
@@ -170,25 +174,27 @@ final class MarketEngine {
         }
         String key = us ? "us" : "cn";
         try {
-            state.put(key + "Error", rows.length() == 0);
-            if (rows.length() > 0) {
-                state.put(us ? "weighted" : "quotes", rows).put(key + "Time", receivedAt.clock);
-                if (!us) process(rows, now);
+            // 后台按组取行情，只供监控使用，不能用残缺的快照覆盖前台列表。
+            if (foreground) {
+                state.put(key + "Error", rows.length() == 0);
+                if (rows.length() > 0) state.put(us ? "weighted" : "quotes", rows).put(key + "Time", receivedAt.clock);
             }
+            if (!us && rows.length() > 0) process(rows, now);
         } catch (JSONException e) {
             Log.w("ListenStock", "行情格式异常", e);
         }
         if (!us && repeat) {
             repeat = false;
-            request(false, new MarketTime());
+            if (listener != null || receivedAt.open) request(false, receivedAt);
         }
         publish();
     }
 
     private void process(JSONObject quotes, MarketTime now) throws JSONException {
-        JSONArray messages = monitor.check(book, quotes, now);
-        if (messages.length() > 0 && service != null) service.notifyAlerts(messages);
-        if (announcer != null) announcer.accept(book, feed.catalog, quotes, messages, now);
+        JSONArray messages = monitor.check(quotes, now);
+        if (messages.length() == 0) return;
+        ListenService.notifyAlerts(context, messages);
+        if (announcer != null) announcer.accept(messages);
     }
 
     void publish() {

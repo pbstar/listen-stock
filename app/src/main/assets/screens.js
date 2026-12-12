@@ -1,28 +1,6 @@
-import {action, checked, codeText, esc, header, icon, label, price} from './ui.js';
+import {action, codeText, esc, header, icon, label} from './ui.js';
 
-const alerts = {alarm: '价格闹钟', large: '大单监控', lock: '封单监控'};
-
-function voiceRows(voice, options) {
-  return Object.entries(options).map(([key, title]) =>
-    `<label class="line">${title}<input type="checkbox" data-voice="${key}" ${checked(voice[key])}></label>`
-  ).join('');
-}
-
-export function settings(s) {
-  const v = s.book.voice;
-  const contents = {indices: '五大指数', sectors: '板块涨幅前三', mine: '自选行情'};
-  return header('设置') + `<section class="panel">
-    <label class="line"><h2>语音播报</h2>
-      <input type="checkbox" role="switch" data-voice="enabled" ${checked(v.enabled)}></label>
-    <p id="voiceStatus">${v.enabled ? esc(s.speechStatus) : ''}</p></section>
-    <fieldset id="voiceOptions" aria-label="播报内容" ${v.enabled ? '' : 'disabled'}>
-      <h3>行情播报 · A 股交易时段每分钟</h3>
-      <section class="panel">${voiceRows(v, contents)}</section>
-      <h3>即时播报 · 监控触发时</h3>
-      <section class="panel">${voiceRows(v, alerts)}</section>
-    </fieldset>
-    <p>左滑自选标的，点「监控」设置提醒。关闭语音后，提醒仍会保存在消息里。</p>`;
-}
+const alerts = {rapid: '快速涨跌', alarm: '价格闹钟', large: '大单监控', lock: '封单监控'};
 
 export function messages(s, unread) {
   const rows = [...s.book.messages].reverse();
@@ -31,7 +9,7 @@ export function messages(s, unread) {
       <span class="line"><small class="${i < unread ? 'new' : ''}">${alerts[m.type]}</small>
         <small>${new Date(m.time).toLocaleString('zh-CN', {hour12: false})}</small></span>
       <strong>${esc(m.name)}</strong>　${esc(m.body)}</button>`).join('')}</section>` :
-    `<section class="empty">${icon('bell')}暂无消息<p>价格闹钟、大单和封单提醒会出现在这里。</p></section>`);
+    `<section class="empty">${icon('bell')}暂无消息<p>开启监控后，触发的提醒会出现在这里。</p></section>`);
 }
 
 export function search() {
@@ -57,42 +35,20 @@ export function manage(s) {
   const rows = s.book.stocks;
   return header('管理自选', '<button class="active" data-act="back">完成</button>') +
     `<section class="panel">${rows.map((item, i) => `<div class="line result">
-      <button class="name" data-act="edit" data-code="${item.code}">
-        ${label(item, s.quotes[item.code])}<small>${codeText(item.code)}</small></button>
+      <span class="name">
+        ${label(item, s.quotes[item.code])}<small>${codeText(item.code)}</small></span>
       ${action('up', '上移', item.code, i === 0 ? 'disabled' : '')}
       ${action('down', '下移', item.code, i === rows.length - 1 ? 'disabled' : '')}
       ${action('close', '移除', item.code)}</div>`).join('')}
       <button class="wide active" data-act="add">${icon('add')}添加自选</button></section>
-      <p>点名称设置监控。上移或下移后，首页会恢复自定义顺序。</p>`;
+      <p>上移或下移后，首页会恢复自定义顺序。</p>`;
 }
 
 export function confirmRemoval(s, code) {
   const item = s.book.stocks.find(stock => stock.code === code);
   return header('移除自选') + `<section class="panel">
     <h2>移除${label(item, s.quotes[code])}？</h2>
-    <p>该标的的监控和价格闹钟也会删除。历史消息仍然保留。</p>
+    <p>该标的的价格闹钟会一并删除，历史消息保留。</p>
     <div class="line"><button data-act="back">取消</button>
       <button class="danger" data-act="remove" data-code="${code}">确认移除</button></div></section>`;
-}
-
-export function alarmList(s, code) {
-  return s.book.alarms.filter(a => a.code === code).map(a =>
-    `<div class="line result">${a.above ? '涨至' : '跌至'} ${price(code, a.target)}
-      ${action('cancel', '删除闹钟', esc(a.id))}</div>`
-  ).join('');
-}
-
-export function edit(s, code) {
-  const item = s.book.stocks.find(stock => stock.code === code);
-  const q = s.quotes[code];
-  return header('监控设置') + `<section class="panel">
-    <div class="line"><strong>${esc(q?.name || item.name)}</strong><small>${codeText(code)}</small></div>
-    <label class="line">大单监控<input role="switch" type="checkbox" data-flag="large" ${checked(item.large)}></label>
-    <label class="line">封单监控<input role="switch" type="checkbox" data-flag="lock" ${checked(item.lock)}></label>
-    </section><h3>价格闹钟 · 触发一次后移除</h3>
-    <section class="panel"><p id="current">现价 ${price(code, q?.price)}</p>
-    <form class="line" id="alarmForm"><select id="direction" aria-label="方向">
-      <option value="above">涨至</option><option value="below">跌至</option></select>
-      <input id="target" inputmode="decimal" aria-label="目标价" placeholder="目标价" required>
-      <button class="primary">添加</button></form><div id="alarms">${alarmList(s, code)}</div></section>`;
 }

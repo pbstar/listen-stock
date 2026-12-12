@@ -1,0 +1,25 @@
+main[data-screen="settings"] > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f6f7fc;
+}
+.tip { margin: 0 6px 14px; }
+.monitor { padding-block: 3px 8px; }
+.monitor fieldset, .alarms fieldset { border: 0; min-width: 0; margin: 0; padding: 0; }
+.monitor fieldset { border-top: 1px solid var(--edge); }
+.monitor fieldset:disabled, .alarms fieldset:disabled { color: var(--muted); filter: grayscale(1); }
+.monitor fieldset label { font-size: 15px; }
+.monitor fieldset label:first-child { min-height: 62px; }
+.monitor small { margin-top: 2px; }
+.alarms .line { gap: 8px; }
+.alarms fieldset .line + .line { margin-top: 8px; }
+.alarms fieldset:disabled { opacity: .6; }
+.alarms > small { margin-top: 10px; }
+.alarms .result { border-top: 1px solid var(--edge); font-size: 14px; }
+.alarms .result > span { flex: 1; overflow-wrap: anywhere; }
+.alarms .result b { font-weight: 500; }
+.alarms .result button { color: var(--muted); }
+.alarms .icon { width: 18px; }
+#current { white-space: nowrap; }
+#alarmStock { flex: 1; text-overflow: ellipsis; }

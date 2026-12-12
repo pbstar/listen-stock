@@ -17,11 +17,9 @@ final class WatchBook {
         prefs = context.getSharedPreferences("listen", Context.MODE_PRIVATE);
         try {
             String initial = "{\"stocks\":[{\"code\":\"sh000001\",\"name\":\"上证指数\"}],"
-                    + "\"voice\":{\"enabled\":false,\"mine\":true,\"alarm\":true,\"large\":true,"
-                    + "\"lock\":true},\"alarms\":[],\"messages\":[],\"unread\":0}";
+                    + "\"voice\":false,\"alarms\":[],\"messages\":[],\"unread\":0}";
             data = new JSONObject(prefs.getString("book", initial));
-            // 兼容旧版自选配置，历史消息保持触发时的原文。
-            for (int i = 0; i < stocks().length(); i++) stocks().getJSONObject(i).remove("alias");
+            if (!data.has("monitor")) migrate();
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -29,7 +27,52 @@ final class WatchBook {
 
     JSONArray stocks() { return data.optJSONArray("stocks"); }
     JSONArray alarms() { return data.optJSONArray("alarms"); }
-    JSONObject voice() { return data.optJSONObject("voice"); }
+    boolean voice() { return data.optBoolean("voice"); }
+    JSONObject group(String key) { return data.optJSONObject("monitor").optJSONObject(key); }
+    boolean enabled(String key) { return group(key).optBoolean("enabled"); }
+
+    boolean watches(String key, String type) {
+        return enabled(key) && group(key).optBoolean(type);
+    }
+
+    boolean allows(JSONObject message) {
+        String group = message.optString("group");
+        return watches(group, message.optString("type"))
+                && (!"mine".equals(group) || codes().contains(message.optString("code")));
+    }
+
+    boolean needsBackground() {
+        return enabled("indices") || enabled("sectors") || (enabled("mine") && stocks().length() > 0);
+    }
+
+    private JSONObject defaults() throws JSONException {
+        return new JSONObject().put("enabled", false).put("rapid", true);
+    }
+
+    private void migrate() throws JSONException {
+        JSONObject voice = data.optJSONObject("voice");
+        data.put("voice", voice != null && voice.optBoolean("enabled"));
+        for (int i = 0; i < stocks().length(); i++) {
+            JSONObject item = stocks().getJSONObject(i);
+            item.remove("alias");
+            item.remove("large");
+            item.remove("lock");
+        }
+        // 只延续已有闹钟，不把旧个股的监控范围扩大到全部自选。
+        boolean hasAlarms = alarms().length() > 0;
+        JSONObject mine = defaults().put("enabled", hasAlarms).put("rapid", !hasAlarms)
+                .put("large", false).put("lock", false).put("alarm", true);
+        data.put("monitor", new JSONObject().put("indices", defaults())
+                .put("sectors", defaults()).put("mine", mine));
+        save();
+    }
+
+    private void configure(JSONObject patch) throws JSONException {
+        String key = patch.getString("group"), option = patch.getString("option");
+        JSONObject target = group(key);
+        if (target == null || !target.has(option)) throw new JSONException("监控选项无效");
+        target.put(option, patch.getBoolean("value"));
+    }
 
     Set<String> codes() {
         Set<String> codes = new LinkedHashSet<>();
@@ -43,7 +86,10 @@ final class WatchBook {
                 replaceStocks(new JSONArray(json));
                 break;
             case "voice":
-                data.put("voice", new JSONObject(json));
+                data.put("voice", new JSONObject(json).getBoolean("enabled"));
+                break;
+            case "monitor":
+                configure(new JSONObject(json));
                 break;
             case "alarm":
                 addAlarm(new JSONObject(json));
@@ -78,7 +124,7 @@ final class WatchBook {
         String code = alarm.getString("code");
         double price = alarm.getDouble("target");
         boolean above = alarm.getBoolean("above");
-        if (!codes().contains(code) || !Double.isFinite(price) || price <= 0) {
+        if (!watches("mine", "alarm") || !codes().contains(code) || !Double.isFinite(price) || price <= 0) {
             throw new JSONException("闹钟无效");
         }
         String id = code + ":" + above + ":" + price;

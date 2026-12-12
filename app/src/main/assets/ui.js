@@ -33,6 +33,8 @@ export function lockAmount(q) {
 
 const paths = {
   mark: 'M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4',
+  speaker: 'M3 9v6h4l5 4V5L7 9H3M16 9a4 4 0 0 1 0 6M18.5 6a8 8 0 0 1 0 12',
+  muted: 'M3 9v6h4l5 4V5L7 9H3M16 10l5 5m0-5-5 5',
   bell: 'M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3z M10 20q2 2 4 0',
   settings: 'M3 7h5m4 0h9M3 17h9m4 0h5M12 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M16 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
   back: 'M19 12H5m6-6-6 6 6 6',
@@ -41,6 +43,7 @@ const paths = {
   up: 'M6 15l6-6 6 6',
   down: 'M6 9l6 6 6-6',
   refresh: 'M20 10A8 8 0 1 0 19 16M20 4v6h-6',
+  cancel: 'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
   close: 'M6 6l12 12M6 18 18 6',
 };
 

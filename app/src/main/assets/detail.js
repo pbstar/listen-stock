@@ -23,16 +23,15 @@ export function detail(code) {
     `<section class="panel" id="summary"></section>
     <section class="panel" id="chart">正在加载分时…</section>
     <section class="panel metrics" id="metrics"></section>
-    <button class="wide primary" id="follow" data-code="${code}"></button>`;
+    <button class="wide primary" data-act="join" id="follow" data-code="${code}"></button>`;
 }
 
 function summary({state: s, code, sector}, q) {
   const stock = s.book.stocks.find(item => item.code === code);
   const name = q.name || stock?.name || sector?.name || codeText(code);
   const button = /** @type {HTMLButtonElement} */ (el('follow'));
-  button.dataset.act = stock ? 'edit' : 'join';
-  button.textContent = stock ? '监控设置' : '加入自选';
-  button.disabled = !stock && !q.name;
+  button.textContent = stock ? '已加入自选' : '加入自选';
+  button.disabled = !!stock || !q.name;
   return `<div class="line"><h2>${esc(name)}</h2><small>${codeText(code)}</small></div>
     <div class="ticker ${tone(q.pct)}"><strong>${price(code, q.price)}</strong>${pct(q.pct)}</div>
     <small>${esc(q.time || '暂无报价')} <span id="detailError"></span></small>

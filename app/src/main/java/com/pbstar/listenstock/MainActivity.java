@@ -52,7 +52,6 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         configurePage();
         setContentView(pageContainer());
         page.loadUrl("https://" + HOST + "/index.html");
-        askNotifications();
     }
 
     private View pageContainer() {
@@ -142,7 +141,9 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         @JavascriptInterface public void change(String id, String action, String data) {
             runOnUiThread(() -> {
                 try {
+                    boolean monitoring = engine.needsBackground();
                     engine.change(action, data);
+                    if (resumed && monitoring != engine.needsBackground()) syncBackground();
                     result(id, "ok");
                 } catch (JSONException e) {
                     result(id, null);
@@ -222,9 +223,19 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         engine.attach(this);
         openMessages();
         if (ready) emit("window.portVisibility(true)");
+        syncBackground();
+    }
+
+    private void syncBackground() {
+        backgroundFailed = false;
+        Intent service = new Intent(this, ListenService.class);
+        if (!engine.needsBackground()) {
+            stopService(service);
+            return;
+        }
+        askNotifications();
         try {
-            backgroundFailed = false;
-            startForegroundService(new Intent(this, ListenService.class));
+            startForegroundService(service);
         } catch (IllegalStateException | SecurityException e) {
             backgroundFailed = true;
             if (ready) warnBackground();
