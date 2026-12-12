@@ -62,7 +62,7 @@ function sectors(s, order) {
   return rows.map(({name, cn}) => `<button class="columns sector" data-act="detail" data-code="${cn}">
       <span class="name">${esc(name)}<small>${codeText(cn)}</small></span>
       <b class="${tone(s.quotes[cn]?.pct)}">${pct(s.quotes[cn]?.pct)}</b>
-      <b class="chip ${tone(s.weighted[cn])}">${pct(s.weighted[cn])}</b></button>`).join('');
+      <b class="${tone(s.weighted[cn])}">${pct(s.weighted[cn])}</b></button>`).join('');
 }
 
 function listHeader(s, view) {

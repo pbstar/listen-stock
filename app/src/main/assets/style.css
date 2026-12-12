@@ -162,7 +162,7 @@ button.active, .live, .new, nav button:last-child[data-act=add] { color: var(--a
 .watch .icon { width: 17px; }
 .watch .columns, .sector { min-height: 68px; padding-block: 9px; }
 .quote, .sector b { font-size: 16px; font-weight: 550; }
-.chip, .sector .chip {
+.chip {
   display: inline-block;
   font-size: 14px;
   background: var(--wash);
