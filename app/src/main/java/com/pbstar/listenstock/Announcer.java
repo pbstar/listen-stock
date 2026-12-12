@@ -15,8 +15,6 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
     private final Runnable update;
     private final Deque<JSONObject> alerts = new ArrayDeque<>();
     private JSONObject playing;
-    private long sequence;
-    private String current;
     private boolean initialized;
     String status = "";
 
@@ -48,23 +46,18 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
     }
 
     private void next() {
-        if (!initialized || current != null || alerts.isEmpty()) return;
+        if (!initialized || playing != null || alerts.isEmpty()) return;
         playing = alerts.remove();
-        current = String.valueOf(++sequence);
-        String text = playing.optString("name") + "，" + playing.optString("body");
-        speech.speak(current, text, System.currentTimeMillis());
+        speech.speak(playing.optString("name") + "，" + playing.optString("body"));
     }
 
-    @Override public void result(String id, String outcome) {
-        if (!id.equals(current)) return;
-        current = null;
+    @Override public void result(boolean success) {
         playing = null;
-        if ("done".equals(outcome)) next();
+        if (success) next();
         else interrupted("播报暂停，请检查中文语音引擎或音频占用");
     }
 
     private void stopCurrent() {
-        current = null;
         playing = null;
         speech.stop();
     }
@@ -90,7 +83,7 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
 
     void close() {
         alerts.clear();
-        stopCurrent();
+        playing = null;
         audio.unregisterAudioDeviceCallback(this);
         speech.close();
     }

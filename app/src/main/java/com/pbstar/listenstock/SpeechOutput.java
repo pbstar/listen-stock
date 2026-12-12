@@ -8,13 +8,12 @@ import android.os.Handler;
 import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
-import android.util.Log;
 import java.util.Locale;
 
 final class SpeechOutput {
     interface Events {
         void initialized();
-        void result(String id, String result);
+        void result(boolean success);
         void interrupted(String reason);
     }
 
@@ -22,9 +21,9 @@ final class SpeechOutput {
     private final Events events;
     private final AudioManager audio;
     private final AudioFocusRequest focus;
-    private TextToSpeech engine;
+    private final TextToSpeech engine;
     private String current;
-    private long requestedAt;
+    private long sequence;
     private boolean ready;
     private boolean closed;
 
@@ -50,49 +49,39 @@ final class SpeechOutput {
         }
         ready = engine.setLanguage(Locale.SIMPLIFIED_CHINESE) >= TextToSpeech.LANG_AVAILABLE;
         engine.setAudioAttributes(attrs);
-        Log.i("ListenStockTTS", "engine=" + engine.getDefaultEngine() + " zh=" + ready);
         engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-            public void onStart(String id) {
-                main.post(() -> {
-                    if (id.equals(current)) Log.i("ListenStockTTS", "start " + id
-                            + " callbackDelayMs=" + (System.currentTimeMillis() - requestedAt));
-                });
-            }
-            public void onDone(String id) { main.post(() -> finish(id, "done")); }
-            public void onError(String id) { main.post(() -> finish(id, "error")); }
-            public void onStop(String id, boolean interrupted) {
-                main.post(() -> finish(id, "interrupted"));
-            }
+            @Override public void onStart(String id) { }
+            @Override public void onDone(String id) { main.post(() -> finish(id, true)); }
+            @Override public void onError(String id) { main.post(() -> finish(id, false)); }
+            @Override public void onStop(String id, boolean interrupted) { main.post(() -> finish(id, false)); }
         });
         events.initialized();
     }
 
-    void speak(String id, String text, long created) {
-        if (!ready || closed) { events.result(id, "unavailable"); return; }
-        if (current != null) stop();
-        if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-            events.result(id, "interrupted");
+    void speak(String text) {
+        if (closed || !ready || audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            events.result(false);
             return;
         }
-        current = id;
-        requestedAt = created;
-        if (engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.ERROR) {
-            finish(id, "error");
+        current = String.valueOf(++sequence);
+        if (engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, current) == TextToSpeech.ERROR) {
+            finish(current, false);
         }
     }
 
-    private void finish(String id, String result) {
+    // 系统可能在下一条已开始时才回调上一条的停止事件。
+    private void finish(String id, boolean success) {
         if (!id.equals(current)) return;
         current = null;
         audio.abandonAudioFocusRequest(focus);
-        events.result(id, result);
+        events.result(success);
     }
 
     void stop() {
         if (current == null) return;
-        String id = current;
+        current = null;
         engine.stop();
-        finish(id, "interrupted");
+        audio.abandonAudioFocusRequest(focus);
     }
 
     void close() {
