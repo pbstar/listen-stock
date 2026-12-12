@@ -28,4 +28,14 @@ main[data-screen="detail"] > header {
   background: linear-gradient(90deg, var(--up) 40%, transparent 40% 60%, var(--down) 60%);
   margin-right: 5px;
 }
-.reading { text-align: center; background: #f6f7fc; border-radius: 9px; padding: 7px 2px; margin: 10px 0 0; }
+.reading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-evenly;
+  gap: 4px 8px;
+  background: #f6f7fc;
+  border-radius: 9px;
+  padding: 7px 4px;
+  margin-top: 10px;
+}
+.reading span { white-space: nowrap; }
