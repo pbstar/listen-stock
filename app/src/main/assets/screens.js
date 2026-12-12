@@ -25,7 +25,7 @@ export function results(rows, stocks) {
   if (!rows.length) return '<p>没有匹配的标的，试试完整名称或代码。</p>';
   return rows.map(({name, code}) => {
     const added = stocks.some(item => item.code === code);
-    return `<div class="line result"><span>${esc(name)}<small>${codeText(code)}</small></span>
+    return `<div class="line result"><span class="name">${esc(name)}<small>${codeText(code)}</small></span>
       <button class="soft" data-act="join" data-code="${code}" ${added ? 'disabled' : ''}>
         ${added ? '已添加' : '加自选'}</button></div>`;
   }).join('');

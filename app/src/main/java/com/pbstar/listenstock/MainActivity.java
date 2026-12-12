@@ -29,6 +29,7 @@ import org.json.JSONObject;
 
 public final class MainActivity extends Activity implements MarketEngine.Listener {
     private static final String HOST = "appassets.androidplatform.net";
+    private static final int PAGE_COLOR = 0xfff6f7fc;
     private final ExecutorService io = Executors.newFixedThreadPool(3);
     private WebView page;
     private MarketEngine engine;
@@ -45,8 +46,8 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         page = new WebView(this);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
                 | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        getWindow().setStatusBarColor(0xfff6f7fc);
-        getWindow().setNavigationBarColor(0xfff6f7fc);
+        getWindow().setStatusBarColor(PAGE_COLOR);
+        getWindow().setNavigationBarColor(PAGE_COLOR);
         configurePage();
         setContentView(pageContainer());
         page.loadUrl("https://" + HOST + "/index.html");
@@ -54,7 +55,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
 
     private View pageContainer() {
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(0xfff6f7fc);
+        root.setBackgroundColor(PAGE_COLOR);
         root.addView(page);
         // 让外层布局缩小 WebView 的实际可视区域，网页滚动时也不会进入状态栏。
         if (Build.VERSION.SDK_INT >= 30) {

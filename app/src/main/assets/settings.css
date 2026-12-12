@@ -1,26 +1,49 @@
-.tip { margin: 0 6px 14px; }
-.monitor { padding-block: 3px 8px; }
+.tip { margin: 0 4px 12px; }
+.monitor { padding-block: 0 4px; }
+.monitor input[type=checkbox] {
+  accent-color: var(--accent);
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  min-height: 0;
+}
+.monitor input[role=switch] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 46px;
+  height: 28px;
+  background: #d7d9e6;
+  border-radius: 16px;
+  padding: 3px;
+}
+.monitor input[role=switch]::before {
+  display: block;
+  content: "";
+  background: var(--surface);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px #25254122;
+}
+.monitor input[role=switch]:checked { background: var(--accent); }
+.monitor input[role=switch]:checked::before { transform: translateX(18px); }
 .monitor fieldset { border: 0; min-width: 0; margin: 0; padding: 0; }
 .monitor > fieldset { border-top: 1px solid var(--edge); }
 .monitor fieldset:disabled { color: var(--muted); filter: grayscale(1); }
-.monitor fieldset label { font-size: 15px; }
-.monitor fieldset label:first-child, .monitor fieldset label:last-child { min-height: 62px; }
+.monitor fieldset label { padding-block: 10px; }
 .monitor small { margin-top: 2px; }
-.alarms form { margin: 2px 0 10px; }
-.alarms .line { gap: 8px; }
+.alarms form { margin-top: 4px; }
 .alarms fieldset .line + .line { margin-top: 8px; }
 .alarms fieldset:disabled { opacity: .65; }
 .alarms fieldset:disabled button { opacity: 1; }
-.alarms .result { border-top: 1px solid var(--edge); font-size: 14px; }
-.alarms .result > span { flex: 1; overflow-wrap: anywhere; }
+.alarms .result:first-child { border-top: 1px solid var(--edge); }
 .alarms .result b { font-weight: 500; }
-.alarms .result button { color: var(--muted); }
-.alarms .icon { width: 18px; height: 18px; flex: none; }
-.picker { padding: 0 12px; text-align: left; font-weight: 500; }
+.picker { text-align: left; }
 .picker:active { background: var(--tint); }
-.picker .icon { color: var(--muted); }
+.picker .icon { width: 18px; height: 18px; color: var(--muted); }
 .picker > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#current { white-space: nowrap; margin: 0; font-size: 13px; }
+#current { white-space: nowrap; margin: 0; font-size: var(--label); }
 #alarmStock { width: 100%; min-height: 60px; }
 #direction { min-width: 82px; }
 
@@ -47,9 +70,9 @@
   width: 100%;
   max-width: 42rem;
   max-height: 78%;
-  padding: 6px 12px 14px;
+  padding: 4px 12px 16px;
   border-radius: 24px 24px 0 0;
-  background: white;
+  background: var(--surface);
 }
 .sheet > .line { flex: none; min-height: 52px; padding-left: 12px; }
 .sheet > .line button { color: var(--muted); }
@@ -63,4 +86,4 @@
   overflow-wrap: anywhere;
 }
 .choices button[aria-pressed=true] { background: var(--tint); color: var(--accent); }
-.choices .icon { flex: none; stroke-width: 2.4; }
+.choices .icon { stroke-width: 2.4; }

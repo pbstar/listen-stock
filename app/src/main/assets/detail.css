@@ -1,19 +1,22 @@
-.ticker { display: flex; align-items: baseline; gap: 12px; font-weight: 600; margin: 4px 0; }
-.ticker strong { font-size: 34px; letter-spacing: -.5px; }
-.metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px 6px; font-size: 15px; }
-.metrics small { margin-bottom: 2px; }
+#summary h2 { overflow-wrap: anywhere; }
+#summary .line small { flex: none; }
+#summary p { margin: 8px 0 0; }
+.ticker { display: flex; align-items: baseline; gap: 12px; font-size: 16px; font-weight: 600; margin: 4px 0; }
+.ticker strong { font-size: clamp(28px, 8.5vw, 34px); font-weight: 600; letter-spacing: -.5px; }
+.metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 8px; font-weight: 500; }
+.metrics small { margin-bottom: 4px; }
 .plot { width: 100%; display: block; overflow: visible; touch-action: pan-y; }
 .plot > * { pointer-events: none; }
 .plot path { fill: none; stroke: var(--edge); }
 .plot .baseline { stroke: #adb3cb; stroke-dasharray: 3 3; }
 .plot .price { stroke: var(--accent); stroke-width: 1.55; stroke-linejoin: round; }
 .plot circle { fill: var(--accent); }
-.plot .ratio { stroke: var(--muted); stroke-opacity: .8; stroke-dasharray: 4 2; stroke-width: 1.2; }
+.plot .ratio { stroke: var(--muted); stroke-dasharray: 4 2; stroke-width: 1.2; }
 .plot .cursor { stroke: #8d89bd; stroke-dasharray: 2 2; }
 .plot rect { fill: currentColor; opacity: .64; }
 .plot text { fill: var(--muted); font-size: 10px; }
-.times, .legend, .reading { font-size: 12px; color: var(--muted); }
-.legend { margin: 8px 0 16px; }
+.times, .legend, .reading { font-size: var(--caption); color: var(--muted); }
+.legend { margin: 8px 0 12px; }
 .legend::before {
   display: inline-block;
   content: "";
@@ -23,18 +26,21 @@
   margin-right: 5px;
 }
 .reading {
-  background: #f6f7fc;
-  border-radius: 9px;
-  padding: 8px 10px;
-  margin-top: 10px;
+  background: var(--page);
+  border-radius: 12px;
+  padding: 8px;
+  margin-top: 12px;
   font-size: clamp(11px, 3.25vw, 13px);
+  color: var(--ink);
 }
 .reading > div {
   display: grid;
-  grid-template-rows: 20px;
-  line-height: 20px;
+  grid-template-rows: 22px;
+  line-height: 22px;
 }
-.prices { grid-template-columns: 19% 25% 26% 30%; }
-.prices.no-average { grid-template-columns: 29% 35% 36%; }
-.trades { grid-template-columns: 29% 29% 42%; }
+.prices { grid-template-columns: 18% 24% 26% 32%; }
+.prices.no-average, .trades { grid-template-columns: 28% 34% 38%; }
 .reading span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 370px) {
+  .metrics { font-size: 14px; gap: 12px 4px; }
+}

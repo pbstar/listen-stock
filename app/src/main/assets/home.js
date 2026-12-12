@@ -56,7 +56,7 @@ function watchContent(item, q) {
   const note = locked ? `<small class="lock-amount ${color}">封${locked}</small>` : '';
   return `<span class="name">${label(item, q)}<small>${codeText(code)}</small></span>
     <span class="quote ${color}">${price(code, q?.price)}</span>
-    <span><b class="chip ${color}">${pct(q?.pct)}</b>${note}</span>`;
+    <span class="change"><b class="chip ${color}">${pct(q?.pct)}</b>${note}</span>`;
 }
 
 // 按代码复用行，刷新和重新排序时让抽屉跟随原标的。
@@ -110,7 +110,7 @@ export function home(view) {
   return `<div id="overview"></div><section class="list">
     <nav><button data-act="mine" aria-pressed="${mineTab}">自选</button>
       <button data-act="sectors" aria-pressed="${!mineTab}">板块</button>
-      <span></span>${mineTab ? action('manage', '管理与排序') + action('add', '添加自选') :
+      ${mineTab ? action('manage', '管理与排序') + action('add', '添加自选') :
         '<button id="sessions" data-act="sessions" title="查看行情更新时间"></button>'}
     </nav>
     <div id="listHeader"></div>

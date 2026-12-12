@@ -99,7 +99,7 @@ function alarmList(s) {
 }
 
 export function settings(s) {
-  return header('设置') + `<p class="tip">开启的分组在交易时段后台刷新，勾选的项目触发时发送提醒。板块监控以 A 股 ETF 为准。</p>
+  return header('设置') + `<p class="tip">已开启的分组在交易时段后台刷新。勾选的项目触发时会发送提醒。板块仅监控 A 股 ETF。</p>
     ${Object.keys(groups).map(key => monitorPanel(s, key)).join('')}
     <dialog id="alarmPicker" aria-labelledby="pickerTitle"></dialog>`;
 }
