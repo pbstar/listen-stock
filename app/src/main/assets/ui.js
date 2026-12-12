@@ -6,7 +6,7 @@ export const fixed = (v, digits = 2) => Number.isFinite(v) ? v.toFixed(digits) :
 export const pct = n => Number.isFinite(n) ? `${n > 0 ? '+' : ''}${fixed(n)}%` : '—';
 export const decimals = code => /^(sh5|sz1)/.test(code) ? 3 : 2;
 export const price = (code, v) => v > 0 ? fixed(v, decimals(code)) : '—';
-export const label = (stock, q) => esc(stock.alias || q?.name || stock.name || stock.code);
+export const label = (stock, q) => esc(q?.name || stock.name || stock.code);
 export const codeText = code => code.toUpperCase();
 export const checked = v => v ? 'checked' : '';
 

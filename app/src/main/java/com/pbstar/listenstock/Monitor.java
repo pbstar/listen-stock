@@ -44,8 +44,7 @@ final class Monitor {
             String code = item.getString("code");
             JSONObject q = quotes.optJSONObject(code);
             if (q == null || !q.optString("time").startsWith(date) || !q.optBoolean("traded", true)) continue;
-            String name = item.optString("alias");
-            if (name.isEmpty()) name = q.getString("name");
+            String name = q.getString("name");
             alarms(book.alarms(), alerts, code, name, q.getDouble("price"));
             if (now.auction || !q.has("side")) continue;
             if (item.optBoolean("lock")) add(alerts, code, name, "lock", lock(prior.put(code, q), q));

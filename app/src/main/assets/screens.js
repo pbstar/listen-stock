@@ -61,14 +61,14 @@ export function manage(s) {
       ${action('down', '下移', item.code, i === rows.length - 1 ? 'disabled' : '')}
       ${action('close', '移除', item.code)}</div>`).join('')}
       <button class="wide active" data-act="add">${icon('add')}添加自选</button></section>
-      <p>点名称编辑简称和监控。上移或下移后，首页会恢复自定义顺序。</p>`;
+      <p>点名称设置监控。上移或下移后，首页会恢复自定义顺序。</p>`;
 }
 
 export function confirmRemoval(s, code) {
   const item = s.book.stocks.find(stock => stock.code === code);
   return header('移除自选') + `<section class="panel">
     <h2>移除${label(item, s.quotes[code])}？</h2>
-    <p>这个标的的简称、监控和价格闹钟也会删除。历史消息仍然保留。</p>
+    <p>该标的的监控和价格闹钟也会删除。历史消息仍然保留。</p>
     <div class="line"><button data-act="back">取消</button>
       <button class="danger" data-act="remove" data-code="${code}">确认移除</button></div></section>`;
 }
@@ -83,10 +83,8 @@ export function alarmList(s, code) {
 export function edit(s, code) {
   const item = s.book.stocks.find(stock => stock.code === code);
   const q = s.quotes[code];
-  return header('编辑与监控') + `<section class="panel">
+  return header('监控设置') + `<section class="panel">
     <div class="line"><strong>${esc(q?.name || item.name)}</strong><small>${codeText(code)}</small></div>
-    <form class="line" id="aliasForm"><input id="alias" maxlength="10" value="${esc(item.alias)}"
-      aria-label="自定义简称" placeholder="简称，留空恢复原名"><button class="soft">保存</button></form>
     <label class="line">大单监控<input role="switch" type="checkbox" data-flag="large" ${checked(item.large)}></label>
     <label class="line">封单监控<input role="switch" type="checkbox" data-flag="lock" ${checked(item.lock)}></label>
     </section><h3>价格闹钟 · 触发一次后移除</h3>

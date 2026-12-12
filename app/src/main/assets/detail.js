@@ -27,7 +27,7 @@ function summary(s, code, q) {
   const name = q.name || stock?.name || sector?.name || codeText(code);
   const button = /** @type {HTMLButtonElement} */ (el('follow'));
   button.dataset.act = stock ? 'edit' : 'join';
-  button.textContent = stock ? '编辑自选与监控' : '加入自选';
+  button.textContent = stock ? '监控设置' : '加入自选';
   button.disabled = !stock && !q.name;
   return `<div class="line"><h2>${esc(name)}</h2><small>${codeText(code)}</small></div>
     <div class="ticker ${tone(q.pct)}"><strong>${price(code, q.price)}</strong>${pct(q.pct)}</div>

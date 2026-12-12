@@ -191,13 +191,12 @@ async function addAlarm() {
   if (await change('alarm', {above, target, code})) input.value = '';
 }
 
-page.addEventListener('submit', async event => {
+page.addEventListener('submit', event => {
   event.preventDefault();
   if (!(event.target instanceof HTMLFormElement)) return;
   const id = event.target.id;
   if (id === 'search') lookup();
   if (id === 'alarmForm') addAlarm();
-  if (id === 'aliasForm' && await updateStock({alias: field('alias').value.trim()})) toast('简称已保存');
 });
 
 window.portState = json => { state = JSON.parse(json); sync(); };

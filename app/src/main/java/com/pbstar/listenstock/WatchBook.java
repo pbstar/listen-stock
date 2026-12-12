@@ -20,6 +20,8 @@ final class WatchBook {
                     + "\"voice\":{\"enabled\":false,\"mine\":true,\"alarm\":true,\"large\":true,"
                     + "\"lock\":true},\"alarms\":[],\"messages\":[],\"unread\":0}";
             data = new JSONObject(prefs.getString("book", initial));
+            // 兼容旧版自选配置，历史消息保持触发时的原文。
+            for (int i = 0; i < stocks().length(); i++) stocks().getJSONObject(i).remove("alias");
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }

@@ -75,8 +75,7 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
             JSONObject item = list.optJSONObject(i);
             JSONObject q = quotes.optJSONObject(item.optString(sector ? "cn" : "code"));
             if (q == null || !q.optString("time").startsWith(date)) continue;
-            String name = item.optString("alias");
-            if (name.isEmpty()) name = item.optString("name", q.optString("name"));
+            String name = item.optString("name", q.optString("name"));
             double pct = q.optDouble("pct");
             String move = pct == 0 ? "平盘" : (pct > 0 ? "涨" : "跌") + "百分之"
                     + String.format(Locale.ROOT, "%.2f", Math.abs(pct));
