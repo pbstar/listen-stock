@@ -6,6 +6,26 @@
     {"code": "sh000680", "name": "科创"},
     {"code": "bj899050", "name": "北证"}
   ],
+  "global": {
+    "indices": [
+      {"code": "int_dji", "name": "道琼斯"},
+      {"code": "int_nasdaq", "name": "纳斯达克"},
+      {"code": "int_hangseng", "name": "恒生指数"},
+      {"code": "int_nikkei", "name": "日经"},
+      {"code": "znb_KOSPI", "name": "首尔综合"},
+      {"code": "znb_TWJQ", "name": "台湾加权"},
+      {"code": "int_ftse", "name": "伦敦富时"}
+    ],
+    "commodities": [
+      {"code": "hf_OIL", "name": "布伦原油"},
+      {"code": "hf_CL", "name": "纽约原油"},
+      {"code": "hf_GC", "name": "纽约黄金"},
+      {"code": "hf_SI", "name": "纽约白银"},
+      {"code": "hf_HG", "name": "美铜"},
+      {"code": "hf_NG", "name": "美天然气"},
+      {"code": "hf_VX", "name": "恐慌指数"}
+    ]
+  },
   "sectors": [
     {"name": "人工智能", "cn": "sh515980", "us": ["gb_nvda", "gb_msft", "gb_googl", "gb_meta", "gb_amzn", "gb_pltr"]},
     {"name": "半导体", "cn": "sh512480", "us": ["gb_nvda", "gb_amd", "gb_avgo", "gb_tsm", "gb_mu", "gb_qcom"]},

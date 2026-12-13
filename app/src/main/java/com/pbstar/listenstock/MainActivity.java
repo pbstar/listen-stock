@@ -163,6 +163,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
 
     private String queryData(String type, String key) throws IOException, JSONException {
         if ("search".equals(type) && key.length() <= 40) return MarketApi.search(key).toString();
+        if ("global".equals(type)) return engine.global(key);
         if (!MarketApi.valid(key)) return null;
         if ("minutes".equals(type)) return MarketApi.minutes(key).toString();
         if ("detail".equals(type)) {

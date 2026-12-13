@@ -17,6 +17,7 @@ final class MarketFeed {
     final Set<String> indices = new LinkedHashSet<>();
     final Map<String, String> sectors = new LinkedHashMap<>();
     final Set<String> america = new LinkedHashSet<>();
+    final Set<String> global = new LinkedHashSet<>();
 
     MarketFeed(Context context) {
         try (BufferedReader reader = new BufferedReader(
@@ -24,11 +25,11 @@ final class MarketFeed {
             StringBuilder raw = new StringBuilder();
             for (String s; (s = reader.readLine()) != null;) raw.append(s);
             catalog = new JSONObject(raw.toString());
-            JSONArray indexList = catalog.getJSONArray("indices");
+            addCodes(indices, catalog.getJSONArray("indices"));
+            JSONObject world = catalog.getJSONObject("global");
+            addCodes(global, world.getJSONArray("indices"));
+            addCodes(global, world.getJSONArray("commodities"));
             JSONArray sectorList = catalog.getJSONArray("sectors");
-            for (int i = 0; i < indexList.length(); i++) {
-                indices.add(indexList.getJSONObject(i).getString("code"));
-            }
             for (int i = 0; i < sectorList.length(); i++) {
                 JSONObject item = sectorList.getJSONObject(i);
                 sectors.put(item.getString("cn"), item.getString("name"));
@@ -38,6 +39,10 @@ final class MarketFeed {
         } catch (IOException | JSONException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private void addCodes(Set<String> target, JSONArray items) throws JSONException {
+        for (int i = 0; i < items.length(); i++) target.add(items.getJSONObject(i).getString("code"));
     }
 
     Set<String> chinaCodes(WatchBook book, boolean foreground) {

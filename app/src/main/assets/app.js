@@ -1,18 +1,20 @@
 import {port} from './port.js';
 import {el, field, toast} from './ui.js';
 import {home, updateHome} from './home.js';
+import {openGlobal} from './global.js';
 import {detail, openDetail} from './detail.js';
 import {addAlarm, chooseAlarm, pickAlarm, settings, syncSettings} from './settings.js';
 import {confirmRemoval, manage, messages, results, search, updateManage} from './screens.js';
 
 const page = el('page');
+const lastTab = localStorage.getItem('tab');
 const view = {
-  tab: localStorage.getItem('tab') === 'sectors' ? 'sectors' : 'mine',
+  tab: lastTab === 'sectors' || lastTab === 'global' ? lastTab : 'mine',
   mine: localStorage.getItem('mine') || '',
   sectors: localStorage.getItem('sectors') ?? 'cn',
 };
 const stack = [];
-const offsets = {mine: 0, sectors: 0};
+const offsets = {mine: 0, sectors: 0, global: 0};
 let state, screen = 'home', code = '', controller, matches, unread, searchId = 0;
 let touchedRow, swipeStart;
 const stocks = () => state.book.stocks;
@@ -36,13 +38,18 @@ function render() {
   page.innerHTML = screens[screen]();
   if (screen === 'home') {
     updateHome(state, view);
+    if (view.tab === 'global') controller = openGlobal(state.catalog.global);
     el('rows').scrollTop = offsets[view.tab];
   }
   if (screen === 'settings') syncSettings(state);
   if (screen === 'manage') updateManage(state);
-  if (screen === 'detail') controller = openDetail(code, state);
+  let needsUs = screen === 'home' && view.tab === 'sectors';
+  if (screen === 'detail') {
+    controller = openDetail(code, state);
+    needsUs = !!controller.sector;
+  }
   // 首屏恢复和切换首页 Tab 都会走 render，但不会走 show。
-  port.screen(screen, screen === 'home' ? view.tab === 'sectors' : !!controller?.sector);
+  port.screen(screen, needsUs);
   if (screen === 'add') {
     matches = [];
     field('keyword').focus();
@@ -165,6 +172,7 @@ const actions = {
   down: symbol => move(symbol, 1),
   mine: () => { preference('tab', 'mine'); render(); },
   sectors: () => { preference('tab', 'sectors'); render(); },
+  global: () => { preference('tab', 'global'); render(); },
   sessions: () => toast(`A股更新 ${state.cnTime || '—'} · 美股更新 ${state.usTime || '—'}`),
   refresh: () => { port.refresh(); controller?.refresh(); toast('正在更新行情'); },
 };

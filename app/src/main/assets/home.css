@@ -44,7 +44,7 @@ main[data-screen="home"] {
   white-space: nowrap;
 }
 .stamp .icon { width: 16px; }
-.stamp span::before {
+.market .stamp span::before {
   content: "";
   display: inline-block;
   background: currentColor;
@@ -92,9 +92,10 @@ nav button[aria-pressed=true]::after {
   background: var(--accent);
   border-radius: 3px;
 }
-nav button[data-act=manage], #sessions { margin-left: auto; }
+nav button[data-act=manage], nav .stamp, #sessions { margin-left: auto; }
 nav button[data-act=add] { color: var(--accent); }
 #sessions b { font-weight: 500; }
+#sessions { flex-shrink: 1; flex-wrap: wrap; justify-content: flex-end; row-gap: 0; }
 
 /* 表头与每一行共用列宽，封单金额始终在涨跌幅下方对齐。 */
 .columns {
@@ -137,6 +138,12 @@ nav button[data-act=add] { color: var(--accent); }
   padding: 6px;
 }
 .lock-amount { margin-top: 2px; line-height: 16px; font-weight: 500; white-space: nowrap; }
+
+.world { min-height: 52px; border-top: 1px solid var(--edge); }
+.world b { font-size: 16px; font-weight: 600; }
+.world small { margin-top: 2px; }
+[data-tab=global] .titles { background: var(--page); margin-block: 6px 0; }
+[data-tab=global] .titles strong { color: var(--ink); font-size: 14px; }
 
 @media (max-width: 370px) {
   nav button[aria-pressed] { padding-inline: 6px; }

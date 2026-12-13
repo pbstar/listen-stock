@@ -50,6 +50,19 @@ final class MarketEngine {
 
     boolean needsBackground() { return book.needsBackground(); }
 
+    // 只供可见页面按需查询，全球代码不进入中美轮询、监控或播报。
+    String global(String code) throws IOException, JSONException {
+        MarketTime now = new MarketTime();
+        if (code.isEmpty()) {
+            JSONObject rows = MarketApi.quotes(feed.global, false, now);
+            if (rows.length() == 0) return null;
+            return new JSONObject().put("rows", rows).put("date", now.date)
+                    .put("time", new MarketTime().clock).toString();
+        }
+        if (!code.startsWith("hf_") || !feed.global.contains(code)) return null;
+        return MarketApi.previousChange(code, now.date);
+    }
+
     void attach(Listener page) {
         listener = page;
         lifecycle();

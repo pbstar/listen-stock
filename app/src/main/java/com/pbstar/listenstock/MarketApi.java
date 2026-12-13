@@ -34,7 +34,7 @@ final class MarketApi {
         http.setReadTimeout(4500);
         http.setUseCaches(false);
         http.setRequestProperty("User-Agent", "Mozilla/5.0 AppleWebKit/537.36");
-        http.setRequestProperty("Referer", url.contains("sinajs.cn/")
+        http.setRequestProperty("Referer", url.contains("sinajs.cn/") || url.contains("finance.sina.com.cn/")
                 ? "https://finance.sina.com.cn/" : "https://gu.qq.com/");
         try (BufferedReader input = new BufferedReader(new InputStreamReader(http.getInputStream(), charset))) {
             StringBuilder data = new StringBuilder();
@@ -74,18 +74,58 @@ final class MarketApi {
             String code = matcher.group(1);
             if (!codes.contains(code)) continue;
             String[] f = matcher.group(2).split(tencent ? "~" : ",", -1);
-            JSONObject row = tencent ? full(f) : code.startsWith("gb_") ? us(f, now.us) : china(f, code);
+            JSONObject row;
+            if (tencent) row = full(f);
+            else if (code.startsWith("gb_")) row = us(f, now.us);
+            else if (code.startsWith("hf_")) row = global(f, true);
+            else if (code.startsWith("int_") || code.startsWith("znb_")) row = global(f, false);
+            else row = china(f, code);
             if (row != null) result.put(code, row);
         }
         return result;
     }
 
+    // 全球股指直接提供涨跌幅，外盘商品按现价和昨收折算。
+    private static JSONObject global(String[] f, boolean commodity) throws JSONException {
+        if (f.length < (commodity ? 14 : 4)) return null;
+        double price = number(f[commodity ? 0 : 1]);
+        if (price <= 0) return null;
+        JSONObject row = new JSONObject().put("price", price);
+        if (!commodity) {
+            double pct = number(f[3].replace("%", ""), Double.NaN);
+            return Double.isFinite(pct) ? row.put("pct", pct) : row;
+        }
+        double previous = number(f[7]);
+        if (previous <= 0 || f[13].trim().isEmpty()) return null;
+        return row.put("pct", (price - previous) * 100 / previous);
+    }
+
+    static String previousChange(String code, String date) throws IOException, JSONException {
+        String url = "https://stock2.finance.sina.com.cn/futures/api/openapi.php"
+                + "/GlobalFuturesService.getGlobalFuturesDailyKLine?symbol=" + code.substring(3);
+        JSONArray days = new JSONObject(get(url, "UTF-8")).getJSONObject("result").getJSONArray("data");
+        double last = 0;
+        for (int i = days.length() - 1; i >= 0; i--) {
+            JSONObject day = days.getJSONObject(i);
+            if (day.getString("date").compareTo(date) >= 0) continue;
+            double close = day.optDouble("close");
+            if (!Double.isFinite(close) || close <= 0) return null;
+            if (last > 0) return JSONObject.numberToString((last - close) * 100 / close);
+            last = close;
+        }
+        return null;
+    }
+
     private static double number(String value) {
+        return number(value, 0);
+    }
+
+    private static double number(String value, double fallback) {
         try {
             double n = Double.parseDouble(value);
-            return Double.isFinite(n) ? n : 0;
+            return Double.isFinite(n) ? n : fallback;
         } catch (NumberFormatException e) {
-            return 0;
+            return fallback;
         }
     }
 

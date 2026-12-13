@@ -100,7 +100,7 @@ function updateRows(list, s, view) {
 function sessions(s) {
   const cn = s.cnError ? '更新失败' : s.cnSession;
   const us = s.usError ? '更新失败' : s.usSession;
-  return `<span>A股 <b class="${s.open && !s.cnError ? 'live' : ''}">${cn}</b></span> ·
+  return `<span>A股 <b class="${s.open && !s.cnError ? 'live' : ''}">${cn}</b></span>
     <span>美股 <b class="${s.usSession !== '休市' && !s.usError ? 'live' : ''}">${us}</b></span>`;
 }
 
@@ -114,23 +114,32 @@ function listHeader(s, view) {
     ${sort('us', '美股', view.sectors)}</div>`;
 }
 
-export function home(view) {
-  const mineTab = view.tab === 'mine';
+function tools(tab) {
+  if (tab === 'mine') return action('manage', '管理与排序') + action('add', '添加自选');
+  if (tab === 'global') {
+    return `<button class="stamp" data-act="refresh" aria-label="刷新全球行情">
+      <span id="globalTime">正在更新</span>${icon('refresh')}</button>`;
+  }
+  return '<button id="sessions" data-act="sessions" title="查看行情更新时间"></button>';
+}
+
+export function home({tab}) {
+  const tabs = {mine: '自选', sectors: '板块', global: '全球'};
   return `<div id="overview"><div id="masthead"></div><section class="market" id="market"></section></div>
     <section class="list">
-    <nav><button data-act="mine" aria-pressed="${mineTab}">自选</button>
-      <button data-act="sectors" aria-pressed="${!mineTab}">板块</button>
-      ${mineTab ? action('manage', '管理与排序') + action('add', '添加自选') :
-        '<button id="sessions" data-act="sessions" title="查看行情更新时间"></button>'}
+    <nav>${Object.entries(tabs).map(([key, name]) =>
+      `<button data-act="${key}" aria-pressed="${key === tab}">${name}</button>`).join('')}
+      ${tools(tab)}
     </nav>
     <div id="listHeader"></div>
-    <div id="rows" data-tab="${view.tab}" aria-label="${mineTab ? '自选' : '板块'}列表"></div>
+    <div id="rows" data-tab="${tab}" aria-label="${tabs[tab]}列表"></div>
   </section>`;
 }
 
 export function updateHome(s, view) {
   updateHtml(el('masthead'), masthead(s));
   updateHtml(el('market'), market(s));
+  if (view.tab === 'global') return;
   updateHtml(el('listHeader'), listHeader(s, view));
   if (view.tab === 'sectors') updateHtml(el('sessions'), sessions(s));
   updateRows(el('rows'), s, view);
