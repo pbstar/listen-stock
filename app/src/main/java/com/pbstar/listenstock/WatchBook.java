@@ -14,7 +14,7 @@ import org.json.JSONObject;
 // 自选、闹钟和消息只在主线程修改。按操作提交，避免页面编辑时把后台已触发的闹钟写回。
 final class WatchBook {
     static final String[] GROUPS = {"indices", "sectors", "mine"};
-    static final List<Integer> INTERVALS = Arrays.asList(5, 10, 15, 20, 25, 30);
+    static final List<Integer> INTERVALS = Arrays.asList(5, 15, 30);
     private final SharedPreferences prefs;
     private Set<String> codes;
     private final JSONObject data;
@@ -70,11 +70,15 @@ final class WatchBook {
             monitor.getJSONObject("mine").put("large", false).put("lock", false).put("alarm", true);
             data.put("monitor", monitor);
         }
+        boolean changed = false;
         for (String key : GROUPS) {
             JSONObject rule = group(key);
             if (!rule.has("timed")) rule.put("timed", false);
-            if (!INTERVALS.contains(rule.opt("interval"))) rule.put("interval", 10);
+            if (INTERVALS.contains(rule.opt("interval"))) continue;
+            rule.put("interval", 15);
+            changed = true;
         }
+        if (changed) save();
     }
 
     private String readMessages() throws JSONException {
@@ -92,7 +96,7 @@ final class WatchBook {
         if (target == null) throw new JSONException("监控分组无效");
         Object value = patch.get("value");
         if ("interval".equals(option)) {
-            if (!INTERVALS.contains(value)) throw new JSONException("播报间隔须为 5 到 30 分钟，每档 5 分钟");
+            if (!INTERVALS.contains(value)) throw new JSONException("播报间隔仅支持 5、15 或 30 分钟");
         } else if (!(target.opt(option) instanceof Boolean) || !(value instanceof Boolean)) {
             throw new JSONException("监控选项无效");
         }
