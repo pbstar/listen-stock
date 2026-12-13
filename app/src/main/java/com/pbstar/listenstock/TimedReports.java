@@ -67,14 +67,13 @@ final class TimedReports {
         for (String code : valid) {
             JSONObject q = quotes.getJSONObject(code);
             String name = sectors ? feed.sectors.get(code) + "板块" : q.getString("name");
-            String body = movement(q.getDouble("pct"));
-            if (!sectors) body = "现价 " + q.getDouble("price") + "，" + body;
-            items.put(new JSONObject().put("name", name).put("code", code).put("body", body));
+            items.put(new JSONObject().put("name", name).put("code", code)
+                    .put("body", movement(q.getDouble("pct"))));
         }
         return items;
     }
 
-    private String movement(double pct) {
+    static String movement(double pct) {
         if (pct == 0) return "持平";
         return String.format(Locale.ROOT, "%s%.2f%%", pct > 0 ? "上涨" : "下跌", Math.abs(pct));
     }

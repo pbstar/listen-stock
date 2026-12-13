@@ -12,7 +12,7 @@ function option(key, item, title, hint = '') {
 }
 
 function timedOption(key) {
-  const hint = key === 'sectors' ? '涨跌幅前 3 名和后 3 名' : '逐只播报现价和涨跌幅';
+  const hint = key === 'sectors' ? '涨跌幅前 3 名和后 3 名' : '逐只播报涨跌幅';
   const trigger = picker(key, groups[key] + '播报间隔', {value: '', title: '播报间隔'}, '<b></b>');
   return option(key, 'timed', '定时播报', hint) +
     `<div class="interval" id="${key}Interval" hidden>${trigger}</div>`;
