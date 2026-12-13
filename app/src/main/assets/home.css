@@ -127,10 +127,12 @@ nav button[data-act=add] { color: var(--accent); }
 .watch .delete { width: 72px; border-radius: 0; color: white; background: var(--up); scroll-snap-align: end; }
 .watch .delete:active { opacity: .8; }
 .watch .columns, .sector, .world { min-height: 60px; padding-block: 4px; }
-.quote, .chip { font-size: 16px; font-weight: 600; white-space: nowrap; }
+.quote, .chip { font-weight: 600; white-space: nowrap; }
+.quote { font-size: 16px; }
 .change { justify-self: end; min-width: 80px; text-align: center; }
 .chip {
   display: block;
+  font-size: 15px;
   line-height: 20px;
   background: var(--wash);
   border-radius: 10px;
