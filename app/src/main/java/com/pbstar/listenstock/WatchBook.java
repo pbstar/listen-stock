@@ -2,8 +2,10 @@ package com.pbstar.listenstock;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -12,6 +14,7 @@ import org.json.JSONObject;
 // 自选、闹钟和消息只在主线程修改。按操作提交，避免页面编辑时把后台已触发的闹钟写回。
 final class WatchBook {
     static final String[] GROUPS = {"indices", "sectors", "mine"};
+    static final List<Integer> INTERVALS = Arrays.asList(5, 10, 15, 20, 25, 30);
     private final SharedPreferences prefs;
     private Set<String> codes;
     final JSONObject data;
@@ -26,11 +29,7 @@ final class WatchBook {
             for (int i = 0; i < stocks().length(); i++) stored.add(stocks().getJSONObject(i).getString("code"));
             codes = Collections.unmodifiableSet(stored);
             if (!data.has("monitor")) migrate();
-            for (String key : GROUPS) {
-                JSONObject group = group(key);
-                if (!group.has("timed")) group.put("timed", false);
-                if (!validInterval(group.opt("interval"))) group.put("interval", 10);
-            }
+            initTimedOptions();
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -78,11 +77,23 @@ final class WatchBook {
                 .put("large", false).put("lock", false).put("alarm", true);
         data.put("monitor", new JSONObject().put("indices", defaults())
                 .put("sectors", defaults()).put("mine", mine));
-        save();
     }
 
-    private boolean validInterval(Object value) {
-        return value instanceof Integer && (int) value >= 5 && (int) value <= 30;
+    private void initTimedOptions() throws JSONException {
+        boolean changed = false;
+        for (String key : GROUPS) {
+            JSONObject rule = group(key);
+            if (!rule.has("timed")) {
+                rule.put("timed", false);
+                changed = true;
+            }
+            // 旧版允许逐分钟配置，只重置不在新档位内的间隔。
+            if (!INTERVALS.contains(rule.opt("interval"))) {
+                rule.put("interval", 10);
+                changed = true;
+            }
+        }
+        if (changed) save();
     }
 
     private void configure(JSONObject patch) throws JSONException {
@@ -91,7 +102,7 @@ final class WatchBook {
         if (target == null) throw new JSONException("监控分组无效");
         Object value = patch.get("value");
         if ("interval".equals(option)) {
-            if (!validInterval(value)) throw new JSONException("播报间隔须为 5 到 30 分钟的整数");
+            if (!INTERVALS.contains(value)) throw new JSONException("播报间隔须为 5 到 30 分钟，每档 5 分钟");
         } else if (!(target.opt(option) instanceof Boolean) || !(value instanceof Boolean)) {
             throw new JSONException("监控选项无效");
         }

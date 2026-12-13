@@ -42,6 +42,7 @@ final class MarketEngine {
         monitor = new Monitor(feed, book);
         try {
             state.put("book", book.data).put("catalog", feed.catalog).put("thresholds", RapidMoves.thresholds())
+                    .put("intervals", new JSONArray(WatchBook.INTERVALS))
                     .put("quotes", new JSONObject()).put("weighted", new JSONObject());
         } catch (JSONException e) {
             throw new IllegalStateException(e);

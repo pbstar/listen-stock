@@ -3,7 +3,7 @@ import {el, field, toast} from './ui.js';
 import {home, updateHome} from './home.js';
 import {openGlobal} from './global.js';
 import {detail, openDetail} from './detail.js';
-import {addAlarm, chooseAlarm, pickAlarm, settings, syncSettings} from './settings.js';
+import {addAlarm, chooseSetting, openPicker, settings, syncSettings} from './settings.js';
 import {confirmRemoval, manage, messages, results, search, updateManage} from './screens.js';
 
 const page = el('page');
@@ -83,7 +83,7 @@ function back() {
 document.addEventListener('touchstart', event => {
   swipeStart = null;
   if (!stack.length || event.touches.length !== 1) return;
-  if (!(event.target instanceof Element) || event.target.closest('.plot, .reading, input, select, .picker, textarea')) return;
+  if (!(event.target instanceof Element) || event.target.closest('.plot, .reading, input, .picker, textarea')) return;
   const {clientX, clientY} = event.touches[0];
   swipeStart = {x: clientX, y: clientY, scrollY};
 }, {passive: true});
@@ -165,8 +165,8 @@ function sort(key) {
 
 const actions = {
   back, sort, join, remove, voice: toggleVoice,
-  pick: id => pickAlarm(state, id),
-  choose: value => chooseAlarm(state, value),
+  pick: id => openPicker(state, id),
+  choose: value => chooseSetting(state, value, change),
   cancel: id => change('cancel', id),
   up: symbol => move(symbol, -1),
   down: symbol => move(symbol, 1),
@@ -200,11 +200,10 @@ page.addEventListener('click', event => {
 
 page.addEventListener('change', async event => {
   const input = event.target;
-  if (!(input instanceof HTMLInputElement || input instanceof HTMLSelectElement)) return;
+  if (!(input instanceof HTMLInputElement)) return;
   const {group, option} = input.dataset;
   if (!group) return;
-  const value = input instanceof HTMLSelectElement ? Number(input.value) : input.checked;
-  if (!await change('monitor', {group, option, value}) && input.isConnected) syncSettings(state);
+  if (!await change('monitor', {group, option, value: input.checked}) && input.isConnected) syncSettings(state);
 });
 
 async function lookup() {

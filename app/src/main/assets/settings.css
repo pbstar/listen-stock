@@ -32,24 +32,10 @@
 .monitor > fieldset { border-top: 1px solid var(--edge); }
 .monitor fieldset:disabled { color: var(--muted); filter: grayscale(1); }
 .monitor fieldset label { padding-block: 10px; }
-.monitor fieldset .interval {
-  margin: 0 0 10px;
-  padding: 0 12px;
-  min-height: 44px;
-  border: 0;
-  border-radius: 12px;
-  font-size: 14px;
-  background: var(--page);
-}
-.interval[hidden] { display: none; }
-.interval select {
-  min-height: 44px;
-  padding: 0 6px;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  color: var(--accent);
-}
+.interval { margin-bottom: 10px; }
+.interval .picker { width: 100%; font-size: 14px; }
+.interval b { font-weight: 500; color: var(--accent); }
+.interval + label { border-top: 1px solid var(--edge); }
 .monitor small { margin-top: 2px; }
 .alarms form { margin-top: 4px; }
 .alarms fieldset .line + .line { margin-top: 8px; }
@@ -71,7 +57,7 @@
 #alarmStock { width: 100%; min-height: 60px; }
 #direction { min-width: 82px; }
 
-#alarmPicker {
+#settingsPicker {
   position: fixed;
   inset: 0;
   margin: 0;
@@ -86,8 +72,8 @@
   overflow: hidden;
   overscroll-behavior: none;
 }
-#alarmPicker[open] { display: flex; align-items: flex-end; justify-content: center; }
-#alarmPicker::backdrop { background: #25244252; }
+#settingsPicker[open] { display: flex; align-items: flex-end; justify-content: center; }
+#settingsPicker::backdrop { background: #25244252; }
 .sheet {
   display: flex;
   flex-direction: column;

@@ -2,7 +2,7 @@ import {action, codeText, decimals, el, esc, field, header, icon, label, price, 
 
 const groups = {indices: '大盘', sectors: '板块', mine: '自选'};
 const directions = [{value: 'above', title: '涨至'}, {value: 'below', title: '跌至'}];
-const pickerDialog = () => /** @type {HTMLDialogElement} */ (el('alarmPicker'));
+const pickerDialog = () => /** @type {HTMLDialogElement} */ (el('settingsPicker'));
 
 function option(key, item, title, hint = '') {
   return `<label class="line">
@@ -13,13 +13,9 @@ function option(key, item, title, hint = '') {
 
 function timedOption(key) {
   const hint = key === 'sectors' ? '涨跌幅前 3 名和后 3 名' : '逐只播报现价和涨跌幅';
-  const minutes = Array.from({length: 26}, (_, i) => i + 5);
+  const trigger = picker(key, groups[key] + '播报间隔', {value: '', title: '播报间隔'}, '<b></b>');
   return option(key, 'timed', '定时播报', hint) +
-    `<label class="line interval" id="${key}Interval" hidden>播报间隔
-      <select data-group="${key}" data-option="interval" aria-label="${groups[key]}播报间隔">
-        ${minutes.map(m => `<option value="${m}">${m} 分钟</option>`).join('')}
-      </select>
-    </label>`;
+    `<div class="interval" id="${key}Interval" hidden>${trigger}</div>`;
 }
 
 function monitorPanel(s, key) {
@@ -43,7 +39,7 @@ function stockChoice(s, item) {
 
 function picker(id, title, choice, extra = '') {
   return `<button type="button" id="${id}" class="picker line" data-act="pick" data-code="${id}"
-    title="${title}" value="${choice.value}" aria-haspopup="dialog" aria-controls="alarmPicker">
+    title="${title}" value="${choice.value}" aria-haspopup="dialog" aria-controls="settingsPicker">
     <span>${choice.title}</span>${extra}${icon('down')}</button>`;
 }
 
@@ -65,9 +61,15 @@ function choiceRow(item, current) {
     <span>${item.title}</span>${selected ? icon('check') : ''}</button>`;
 }
 
-export function pickAlarm(s, id) {
+function choices(s, id) {
+  if (id === 'alarmStock') return s.book.stocks.map(item => stockChoice(s, item));
+  if (id === 'direction') return directions;
+  return s.intervals.map(minutes => ({value: String(minutes), title: `${minutes} 分钟`}));
+}
+
+export function openPicker(s, id) {
   const dialog = pickerDialog(), trigger = field(id);
-  const items = id === 'alarmStock' ? s.book.stocks.map(item => stockChoice(s, item)) : directions;
+  const items = choices(s, id);
   dialog.dataset.field = id;
   dialog.innerHTML = `<div class="sheet">
     <div class="line"><h2 id="pickerTitle">${trigger.title}</h2>
@@ -79,19 +81,18 @@ export function pickAlarm(s, id) {
   dialog.querySelector('[aria-pressed="true"]')?.scrollIntoView({block: 'nearest'});
 }
 
-export function chooseAlarm(s, value) {
+export function chooseSetting(s, value, change) {
   const dialog = pickerDialog(), id = dialog.dataset.field;
   const trigger = field(id);
-  if (trigger.value !== value) {
-    const stock = id === 'alarmStock';
-    const item = stock ? stockChoice(s, s.book.stocks.find(item => item.code === value)) :
-      directions.find(item => item.value === value);
-    trigger.value = value;
-    trigger.firstElementChild.innerHTML = item.title;
-    if (stock) field('target').value = '';
-    updatePrice(s);
-  }
   dialog.close();
+  if (trigger.value === value) return;
+  if (groups[id]) return change('monitor', {group: id, option: 'interval', value: Number(value)});
+  const item = choices(s, id).find(choice => choice.value === value);
+  if (!item) return;
+  trigger.value = value;
+  trigger.firstElementChild.innerHTML = item.title;
+  if (id === 'alarmStock') field('target').value = '';
+  updatePrice(s);
 }
 
 function alarmList(s) {
@@ -109,7 +110,7 @@ function alarmList(s) {
 export function settings(s) {
   return header('设置') + `<p class="tip">开启分组后，交易时段后台刷新并发送提醒。板块仅监控 A 股 ETF。定时播报从开启或开盘起计时，午休后重新计时。语音由首页扬声器控制。</p>
     ${Object.keys(groups).map(key => monitorPanel(s, key)).join('')}
-    <dialog id="alarmPicker" aria-labelledby="pickerTitle"></dialog>`;
+    <dialog id="settingsPicker" aria-labelledby="pickerTitle"></dialog>`;
 }
 
 function updatePrice(s) {
@@ -123,9 +124,10 @@ export function syncSettings(s) {
   const prefs = s.book.monitor;
   for (const key of Object.keys(groups)) {
     el(key + 'Options').toggleAttribute('disabled', !prefs[key].enabled);
-    const interval = el(key + 'Interval');
-    interval.hidden = !prefs[key].timed;
-    interval.querySelector('select').value = String(prefs[key].interval);
+    el(key + 'Interval').hidden = !prefs[key].timed;
+    const trigger = field(key);
+    trigger.value = String(prefs[key].interval);
+    trigger.querySelector('b').textContent = trigger.value + ' 分钟';
   }
   for (const input of document.querySelectorAll('input')) {
     const {group, option} = input.dataset;
