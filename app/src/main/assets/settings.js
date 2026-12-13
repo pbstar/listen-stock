@@ -19,7 +19,8 @@ function timedOption(key) {
 }
 
 function monitorPanel(s, key) {
-  const hint = `近 1 分钟涨跌达到 ${s.thresholds[key]}%`;
+  const {halfMinute, minute} = s.thresholds[key];
+  const hint = `30 秒涨跌 ${halfMinute}% 或 1 分钟涨跌 ${minute}%`;
   const extra = key === 'mine' ? option(key, 'large', '大单监控') + option(key, 'lock', '封单监控') +
     option(key, 'alarm', '价格闹钟', '<span id="alarmStatus"></span>') : '';
   return `<section class="panel monitor">

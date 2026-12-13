@@ -88,13 +88,13 @@ final class Monitor {
             if (group == null && !orders && !alarms.containsKey(code)) continue;
             Tick tick = new Tick(q);
             String name = q.getString("name");
-            if (group != null) rapid(alerts, group, code, name, tick);
+            if (group != null) rapid(alerts, group, code, q, tick);
             for (String body : alarms.getOrDefault(code, Collections.emptyList())) {
-                add(alerts, "mine", code, name, "alarm", body);
+                addStock(alerts, code, name, "alarm", body);
             }
             if (!orders) continue;
-            if (locks) add(alerts, "mine", code, name, "lock", lock(code, tick));
-            if (largeOrders) add(alerts, "mine", code, name, "large", large(code, tick));
+            if (locks) addStock(alerts, code, name, "lock", lock(code, tick));
+            if (largeOrders) addStock(alerts, code, name, "large", large(code, tick));
         }
     }
 
@@ -105,15 +105,13 @@ final class Monitor {
         return book.codes().contains(code) && book.watches("mine", "rapid") ? "mine" : null;
     }
 
-    private void rapid(JSONArray alerts, String group, String code, String name, Tick tick) throws JSONException {
-        double threshold = RapidMoves.STOCK;
-        if ("indices".equals(group)) threshold = RapidMoves.INDEX;
-        if ("sectors".equals(group)) {
-            name = feed.sectors.get(code) + "板块";
-            threshold = RapidMoves.SECTOR;
-        }
+    private void rapid(JSONArray alerts, String group, String code, JSONObject quote, Tick tick) throws JSONException {
         RapidMoves window = moves.computeIfAbsent(code, key -> new RapidMoves());
-        add(alerts, group, code, name, "rapid", window.check(tick.time, tick.price, threshold));
+        RapidMoves.Hit hit = window.check(tick.time, tick.price, group);
+        if (hit == null) return;
+        String name = "sectors".equals(group) ? feed.sectors.get(code) + "板块" : quote.getString("name");
+        String body = RapidMoves.describe(hit.seconds, hit.move) + "，今日" + TimedReports.movement(quote.getDouble("pct"));
+        alerts.put(message(group, code, name, "rapid", body).put("move", hit.move).put("seconds", hit.seconds));
     }
 
     // 闹钟只扫描一次，按标的归集后仍按原行情顺序播报。
@@ -137,11 +135,14 @@ final class Monitor {
         return due;
     }
 
-    private void add(JSONArray alerts, String group, String code, String name, String type, String body)
+    private void addStock(JSONArray alerts, String code, String name, String type, String body) throws JSONException {
+        if (!body.isEmpty()) alerts.put(message("mine", code, name, type, body));
+    }
+
+    private JSONObject message(String group, String code, String name, String type, String body)
             throws JSONException {
-        if (body.isEmpty()) return;
-        alerts.put(new JSONObject().put("group", group).put("type", type).put("code", code).put("name", name)
-                .put("body", body).put("time", System.currentTimeMillis()));
+        return new JSONObject().put("group", group).put("type", type).put("code", code)
+                .put("name", name).put("body", body).put("time", System.currentTimeMillis());
     }
 
     private String lock(String code, Tick q) {
