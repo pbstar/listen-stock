@@ -20,7 +20,7 @@ final class TimedReports {
     }
 
     void append(JSONArray alerts, JSONObject quotes, MarketTime now) throws JSONException {
-        if (!now.open || now.minute < 570) return;
+        if (now.sessionStart == null) return;
         for (String group : WatchBook.GROUPS) {
             if (!book.watches(group, "timed")) continue;
             JSONObject rule = book.group(group);
@@ -40,9 +40,7 @@ final class TimedReports {
 
     // 以启用、改间隔和本场开盘中最晚的时刻为起点。轮询延迟不累积，断网恢复只取最近一期。
     private long deadline(JSONObject rule, MarketTime now) {
-        int minute = now.minute >= 780 ? 780 : 570;
-        long open = now.cn.toLocalDate().atStartOfDay(MarketTime.CHINA)
-                .plusMinutes(minute).toInstant().toEpochMilli();
+        long open = now.cn.with(now.sessionStart).toInstant().toEpochMilli();
         long start = Math.max(open, rule.optLong("since"));
         long interval = rule.optInt("interval") * 60_000L;
         long elapsed = now.cn.toInstant().toEpochMilli() - start;
@@ -53,7 +51,7 @@ final class TimedReports {
         boolean sectors = "sectors".equals(group);
         Collection<String> codes = sectors ? feed.sectors.keySet()
                 : "mine".equals(group) ? book.codes() : feed.indices;
-        String open = now.date + (now.minute >= 780 ? " 13:00" : " 09:30");
+        String open = now.date + " " + now.sessionStart;
         List<String> valid = new ArrayList<>();
         for (String code : codes) {
             JSONObject q = quotes.optJSONObject(code);

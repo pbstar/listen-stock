@@ -1,18 +1,23 @@
 package com.pbstar.listenstock;
 
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
 final class MarketTime {
-    static final ZoneId CHINA = ZoneId.of("Asia/Shanghai");
+    private static final ZoneId CHINA = ZoneId.of("Asia/Shanghai");
     private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
+    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT);
+    private static final int MORNING = 570, AFTERNOON = 780;
     final ZonedDateTime cn = ZonedDateTime.now(CHINA);
     final String date = cn.toLocalDate().toString();
-    final String clock = cn.format(DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT));
-    final int minute = cn.getDayOfWeek().getValue() > 5 ? -1 : minutes(cn);
-    final boolean open = between(555, 690) || between(780, 900);
+    final String clock = cn.format(CLOCK);
+    private final int minute = cn.getDayOfWeek().getValue() > 5 ? -1 : minutes(cn);
+    final boolean open = between(555, 690) || between(AFTERNOON, 900);
+    final LocalTime sessionStart = !open || minute < MORNING ? null
+            : LocalTime.ofSecondOfDay((minute < AFTERNOON ? MORNING : AFTERNOON) * 60L);
     final boolean morningAuction = between(555, 565);
     final boolean auction = morningAuction || between(897, 900);
     final boolean stable = between(572, 689) || between(781, 895);
@@ -20,10 +25,10 @@ final class MarketTime {
     final String us = session(cn.withZoneSameInstant(NEW_YORK));
 
     private String chinaSession() {
-        if (between(691, 779)) return "午休";
+        if (between(691, AFTERNOON - 1)) return "午休";
         if (!open) return "休市";
         if (auction) return "竞价";
-        return minute < 570 ? "盘前" : "盘中";
+        return sessionStart == null ? "盘前" : "盘中";
     }
 
     private boolean between(int start, int end) {
