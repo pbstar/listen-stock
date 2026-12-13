@@ -41,7 +41,7 @@ final class MarketEngine {
         feed = new MarketFeed(context);
         monitor = new Monitor(feed, book);
         try {
-            state.put("book", book.data).put("catalog", feed.catalog).put("thresholds", RapidMoves.thresholds())
+            state.put("catalog", feed.catalog).put("thresholds", RapidMoves.thresholds())
                     .put("intervals", new JSONArray(WatchBook.INTERVALS))
                     .put("quotes", new JSONObject()).put("weighted", new JSONObject());
         } catch (JSONException e) {
@@ -148,15 +148,16 @@ final class MarketEngine {
         main.postDelayed(tick, INTERVAL_MS);
     }
 
-    void change(String action, String json) throws JSONException {
+    String change(String action, String json) throws JSONException {
         boolean stocks = "stocks".equals(action);
         Set<String> before = stocks ? book.codes() : null;
-        book.change(action, json);
+        String result = book.change(action, json);
         boolean rulesChanged = stocks || "monitor".equals(action);
         if (rulesChanged) monitor.retain();
         if (rulesChanged || "voice".equals(action)) syncVoice();
         if (stocks && !before.containsAll(book.codes())) refreshChina();
         publish();
+        return result;
     }
 
     private void request(boolean us, MarketTime now) {
@@ -215,8 +216,8 @@ final class MarketEngine {
         if (listener == null) return;
         MarketTime now = new MarketTime();
         try {
-            state.put("open", now.open).put("cnSession", now.cnSession)
-                    .put("usSession", now.us).put("date", now.date)
+            state.put("book", book.summary()).put("open", now.open)
+                    .put("cnSession", now.cnSession).put("usSession", now.us)
                     .put("speechStatus", announcer == null ? "" : announcer.status);
             listener.changed(state.toString());
         } catch (JSONException e) {

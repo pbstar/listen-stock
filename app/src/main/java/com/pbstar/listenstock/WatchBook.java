@@ -17,7 +17,7 @@ final class WatchBook {
     static final List<Integer> INTERVALS = Arrays.asList(5, 10, 15, 20, 25, 30);
     private final SharedPreferences prefs;
     private Set<String> codes;
-    final JSONObject data;
+    private final JSONObject data;
 
     WatchBook(Context context) {
         prefs = context.getSharedPreferences("listen", Context.MODE_PRIVATE);
@@ -57,6 +57,10 @@ final class WatchBook {
         return enabled("indices") || enabled("sectors") || (enabled("mine") && stocks().length() > 0);
     }
 
+    JSONObject summary() throws JSONException {
+        return new JSONObject(data, new String[]{"stocks", "voice", "alarms", "monitor", "unread"});
+    }
+
     private void initMonitor() throws JSONException {
         if (!data.has("monitor")) {
             JSONObject monitor = new JSONObject();
@@ -71,6 +75,15 @@ final class WatchBook {
             if (!rule.has("timed")) rule.put("timed", false);
             if (!INTERVALS.contains(rule.opt("interval"))) rule.put("interval", 10);
         }
+    }
+
+    private String readMessages() throws JSONException {
+        String result = new JSONObject(data, new String[]{"messages", "unread"}).toString();
+        if (data.optInt("unread") > 0) {
+            data.put("unread", 0);
+            save();
+        }
+        return result;
     }
 
     private void configure(JSONObject patch) throws JSONException {
@@ -90,7 +103,7 @@ final class WatchBook {
         }
     }
 
-    void change(String action, String json) throws JSONException {
+    String change(String action, String json) throws JSONException {
         switch (action) {
             case "stocks":
                 replaceStocks(new JSONArray(json));
@@ -110,12 +123,12 @@ final class WatchBook {
                 }
                 break;
             case "read":
-                data.put("unread", 0);
-                break;
+                return readMessages();
             default:
                 throw new JSONException("未知操作");
         }
         save();
+        return "ok";
     }
 
     private void replaceStocks(JSONArray next) throws JSONException {

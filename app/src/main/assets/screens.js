@@ -1,4 +1,5 @@
 import {action, codeText, el, esc, header, icon, label, updateHtml} from './ui.js';
+import {port} from './port.js';
 
 const alerts = {rapid: '快速涨跌', alarm: '价格闹钟', large: '大单监控', lock: '封单监控'};
 
@@ -15,11 +16,28 @@ function message(m, fresh) {
     <strong>${esc(m.name)}</strong>　${esc(m.body)}</button>`;
 }
 
-export function messages(s, unread) {
-  const rows = [...s.book.messages].reverse();
-  return header('消息') + (rows.length ? `<section class="panel">
+export function messages() {
+  return header('消息') + '<div id="inbox">正在加载消息…</div>';
+}
+
+export async function updateMessages(y) {
+  const list = el('inbox');
+  if (list.dataset.loading) return;
+  list.dataset.loading = 'true';
+  const result = await port.readMessages();
+  if (!list.isConnected) return;
+  delete list.dataset.loading;
+  if (!result) {
+    list.textContent = '消息读取失败，请重新进入消息页';
+    return;
+  }
+  const rows = result.messages.reverse();
+  const unread = Math.min(rows.length, Number(list.dataset.unread || 0) + result.unread);
+  list.dataset.unread = String(unread);
+  list.innerHTML = rows.length ? `<section class="panel">
     ${rows.map((m, i) => message(m, i < unread)).join('')}</section>` :
-    `<section class="empty">${icon('bell')}暂无消息<p>开启监控后，触发的提醒会出现在这里。</p></section>`);
+    `<section class="empty">${icon('bell')}暂无消息<p>开启监控后，触发的提醒会出现在这里。</p></section>`;
+  if (y != null) window.scrollTo(0, y);
 }
 
 export function search() {

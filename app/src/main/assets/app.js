@@ -4,7 +4,7 @@ import {home, updateHome} from './home.js';
 import {openGlobal} from './global.js';
 import {detail, openDetail} from './detail.js';
 import {addAlarm, chooseSetting, openPicker, settings, syncSettings} from './settings.js';
-import {confirmRemoval, manage, messages, results, search, updateManage} from './screens.js';
+import {confirmRemoval, manage, messages, results, search, updateManage, updateMessages} from './screens.js';
 
 const page = el('page');
 const view = {
@@ -14,13 +14,13 @@ const view = {
 };
 const stack = [];
 const offsets = {mine: 0, sectors: 0, global: 0};
-let state, screen = 'home', code = '', controller, matches, unread, searchId = 0;
+let state, screen = 'home', code = '', controller, matches, searchId = 0;
 let touchedRow, swipeStart;
 const stocks = () => state.book.stocks;
 const screens = {
   home: () => home(view),
   settings: () => settings(state),
-  bell: () => messages(state, unread),
+  bell: messages,
   manage,
   add: search,
   detail: () => detail(code),
@@ -59,11 +59,10 @@ function show(next, symbol = '', y = 0) {
   screen = next;
   code = symbol;
   searchId++;
-  if (screen === 'bell') unread = state.book.unread;
   swipeStart = null;
   render();
   window.scrollTo(0, y);
-  if (screen === 'bell' && unread) port.change('read', '');
+  if (screen === 'bell') updateMessages(y);
 }
 
 function go(next, symbol) {
@@ -107,11 +106,7 @@ function sync() {
   if (screen === 'manage') return updateManage(state);
   if (screen === 'detail') controller.update(state);
   if (screen === 'settings') syncSettings(state);
-  if (screen === 'bell' && state.book.unread) {
-    unread += state.book.unread;
-    render();
-    port.change('read', '');
-  }
+  if (screen === 'bell' && state.book.unread) updateMessages();
 }
 
 function saveSort(key, value) {

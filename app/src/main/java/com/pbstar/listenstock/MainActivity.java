@@ -141,9 +141,9 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
             runOnUiThread(() -> {
                 try {
                     boolean monitoring = engine.needsBackground();
-                    engine.change(action, data);
+                    String response = engine.change(action, data);
                     if (resumed && monitoring != engine.needsBackground()) syncBackground();
-                    result(id, "ok");
+                    result(id, response);
                 } catch (JSONException e) {
                     result(id, null);
                 }
