@@ -28,8 +28,7 @@ final class WatchBook {
             Set<String> stored = new LinkedHashSet<>();
             for (int i = 0; i < stocks().length(); i++) stored.add(stocks().getJSONObject(i).getString("code"));
             codes = Collections.unmodifiableSet(stored);
-            if (!data.has("monitor")) migrate();
-            initTimedOptions();
+            initMonitor();
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -58,42 +57,20 @@ final class WatchBook {
         return enabled("indices") || enabled("sectors") || (enabled("mine") && stocks().length() > 0);
     }
 
-    private JSONObject defaults() throws JSONException {
-        return new JSONObject().put("enabled", false).put("rapid", true);
-    }
-
-    private void migrate() throws JSONException {
-        JSONObject voice = data.optJSONObject("voice");
-        data.put("voice", voice != null && voice.optBoolean("enabled"));
-        for (int i = 0; i < stocks().length(); i++) {
-            JSONObject item = stocks().getJSONObject(i);
-            item.remove("alias");
-            item.remove("large");
-            item.remove("lock");
+    private void initMonitor() throws JSONException {
+        if (!data.has("monitor")) {
+            JSONObject monitor = new JSONObject();
+            for (String key : GROUPS) {
+                monitor.put(key, new JSONObject().put("enabled", false).put("rapid", true));
+            }
+            monitor.getJSONObject("mine").put("large", false).put("lock", false).put("alarm", true);
+            data.put("monitor", monitor);
         }
-        // 只延续已有闹钟，不把旧个股的监控范围扩大到全部自选。
-        boolean hasAlarms = alarms().length() > 0;
-        JSONObject mine = defaults().put("enabled", hasAlarms).put("rapid", !hasAlarms)
-                .put("large", false).put("lock", false).put("alarm", true);
-        data.put("monitor", new JSONObject().put("indices", defaults())
-                .put("sectors", defaults()).put("mine", mine));
-    }
-
-    private void initTimedOptions() throws JSONException {
-        boolean changed = false;
         for (String key : GROUPS) {
             JSONObject rule = group(key);
-            if (!rule.has("timed")) {
-                rule.put("timed", false);
-                changed = true;
-            }
-            // 旧版允许逐分钟配置，只重置不在新档位内的间隔。
-            if (!INTERVALS.contains(rule.opt("interval"))) {
-                rule.put("interval", 10);
-                changed = true;
-            }
+            if (!rule.has("timed")) rule.put("timed", false);
+            if (!INTERVALS.contains(rule.opt("interval"))) rule.put("interval", 10);
         }
-        if (changed) save();
     }
 
     private void configure(JSONObject patch) throws JSONException {
