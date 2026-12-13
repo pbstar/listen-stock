@@ -4,6 +4,7 @@ import android.content.Context;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -16,7 +17,8 @@ final class MarketFeed {
     final JSONObject catalog;
     final Map<String, String> indices = new LinkedHashMap<>();
     final Map<String, String> sectors = new LinkedHashMap<>();
-    final Set<String> america = new LinkedHashSet<>();
+    private final Set<String> america = new LinkedHashSet<>();
+    private final Map<String, Set<String>> constituents = new LinkedHashMap<>();
     final Set<String> global = new LinkedHashSet<>();
 
     MarketFeed(Context context) {
@@ -36,9 +38,13 @@ final class MarketFeed {
             JSONArray sectorList = catalog.getJSONArray("sectors");
             for (int i = 0; i < sectorList.length(); i++) {
                 JSONObject item = sectorList.getJSONObject(i);
-                sectors.put(item.getString("cn"), item.getString("name"));
+                String code = item.getString("cn");
+                sectors.put(code, item.getString("name"));
                 JSONArray us = item.getJSONArray("us");
-                for (int j = 0; j < us.length(); j++) america.add(us.getString(j));
+                Set<String> symbols = new LinkedHashSet<>();
+                for (int j = 0; j < us.length(); j++) symbols.add(us.getString(j));
+                constituents.put(code, symbols);
+                america.addAll(symbols);
             }
         } catch (IOException | JSONException e) {
             throw new IllegalStateException(e);
@@ -54,16 +60,21 @@ final class MarketFeed {
         return name != null ? name : quote.getString("name");
     }
 
-    Set<String> chinaCodes(WatchBook book, boolean foreground) {
+    Set<String> chinaCodes(WatchBook book, String view, boolean includeMonitoring) {
         Set<String> codes = new LinkedHashSet<>();
-        if (foreground || book.enabled("indices")) codes.addAll(indices.keySet());
-        if (foreground || book.enabled("sectors")) codes.addAll(sectors.keySet());
-        if (foreground || book.enabled("mine")) codes.addAll(book.codes());
+        boolean home = "mine".equals(view) || "sectors".equals(view) || "global".equals(view);
+        if (home || (includeMonitoring && book.monitors("indices"))) codes.addAll(indices.keySet());
+        if ("sectors".equals(view) || (includeMonitoring && book.monitors("sectors"))) codes.addAll(sectors.keySet());
+        if ("mine".equals(view) || (includeMonitoring && book.monitors("mine"))) codes.addAll(book.codes());
+        if (MarketApi.valid(view)) codes.add(view);
         return codes;
     }
 
-    JSONObject fetch(boolean us, Set<String> codes, MarketTime now) throws IOException, JSONException {
-        if (us) return weighted(MarketApi.quotes(codes, false, now));
+    Set<String> usCodes(String view) {
+        return "sectors".equals(view) ? america : constituents.getOrDefault(view, Collections.emptySet());
+    }
+
+    JSONObject china(Set<String> codes, MarketTime now) throws IOException, JSONException {
         JSONObject rows;
         try {
             rows = MarketApi.quotes(codes, now.morningAuction, now);
@@ -85,22 +96,21 @@ final class MarketFeed {
     }
 
     // 仅使用本轮有行情且有市值的成分，按市值平方根加权，降低超大市值公司的影响。
-    private JSONObject weighted(JSONObject quotes) throws JSONException {
-        JSONArray sectors = catalog.getJSONArray("sectors");
+    JSONObject weighted(Set<String> codes, MarketTime now) throws IOException, JSONException {
+        JSONObject quotes = MarketApi.quotes(codes, false, now);
         JSONObject result = new JSONObject();
-        for (int i = 0; i < sectors.length(); i++) {
-            JSONObject sector = sectors.getJSONObject(i);
-            JSONArray symbols = sector.getJSONArray("us");
+        for (Map.Entry<String, Set<String>> sector : constituents.entrySet()) {
+            if (!codes.containsAll(sector.getValue())) continue;
             double sum = 0, totalWeight = 0;
-            for (int j = 0; j < symbols.length(); j++) {
-                JSONObject q = quotes.optJSONObject(symbols.getString(j));
+            for (String symbol : sector.getValue()) {
+                JSONObject q = quotes.optJSONObject(symbol);
                 if (q == null) continue;
                 double weight = Math.sqrt(q.getDouble("cap"));
                 totalWeight += weight;
                 sum += q.getDouble("pct") * weight;
             }
             if (totalWeight > 0) {
-                result.put(sector.getString("cn"), Math.round(sum * 100 / totalWeight) / 100.0);
+                result.put(sector.getKey(), Math.round(sum * 100 / totalWeight) / 100.0);
             }
         }
         return result;

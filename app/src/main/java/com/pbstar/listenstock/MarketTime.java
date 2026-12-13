@@ -14,7 +14,8 @@ final class MarketTime {
     final ZonedDateTime cn = ZonedDateTime.now(CHINA);
     final String date = cn.toLocalDate().toString();
     final String clock = cn.format(CLOCK);
-    private final int minute = cn.getDayOfWeek().getValue() > 5 ? -1 : minutes(cn);
+    final boolean weekday = cn.getDayOfWeek().getValue() <= 5;
+    private final int minute = weekday ? minutes(cn) : -1;
     final boolean open = between(555, 690) || between(AFTERNOON, 900);
     final LocalTime sessionStart = !open || minute < MORNING ? null
             : LocalTime.ofSecondOfDay((minute < AFTERNOON ? MORNING : AFTERNOON) * 60L);

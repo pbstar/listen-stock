@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -18,14 +19,18 @@ final class TimedReports {
         this.book = book;
     }
 
-    void append(JSONArray alerts, JSONObject quotes, MarketTime now) throws JSONException {
+    void append(JSONArray alerts, JSONObject quotes, MarketTime now, Set<String> requested) throws JSONException {
         if (now.sessionStart == null) return;
         for (String group : WatchBook.GROUPS) {
             if (!book.watches(group, "timed")) continue;
             JSONObject rule = book.group(group);
             long due = deadline(rule, now);
             if (due <= rule.optLong("reportedAt")) continue;
-            JSONArray items = rows(group, quotes, now);
+            Collection<String> codes = "sectors".equals(group) ? feed.sectors.keySet()
+                    : "mine".equals(group) ? book.codes() : feed.indices.keySet();
+            // 手动刷新可能只覆盖自选中的一个指数，不能因此提前消耗整组播报。
+            if (!requested.containsAll(codes)) continue;
+            JSONArray items = rows("sectors".equals(group), codes, quotes, now);
             if (items.length() == 0) continue;
             String title = AlertText.group(group);
             JSONObject first = items.getJSONObject(0);
@@ -46,10 +51,8 @@ final class TimedReports {
         return elapsed < interval ? 0 : start + elapsed / interval * interval;
     }
 
-    private JSONArray rows(String group, JSONObject quotes, MarketTime now) throws JSONException {
-        boolean sectors = "sectors".equals(group);
-        Collection<String> codes = sectors ? feed.sectors.keySet()
-                : "mine".equals(group) ? book.codes() : feed.indices.keySet();
+    private JSONArray rows(boolean sectors, Collection<String> codes, JSONObject quotes, MarketTime now)
+            throws JSONException {
         String open = now.date + " " + now.sessionStart;
         List<String> valid = new ArrayList<>();
         for (String code : codes) {

@@ -37,7 +37,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
     private boolean ready;
     private boolean backgroundFailed;
     private boolean resumed;
-    private boolean needsUs;
+    private String quoteView = "mine";
     private OnBackInvokedCallback back;
 
     @Override public void onCreate(Bundle saved) {
@@ -124,12 +124,12 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
             });
         }
 
-        @JavascriptInterface public void screen(boolean handleBack, boolean showUs) {
+        @JavascriptInterface public void screen(boolean handleBack, String view) {
             runOnUiThread(() -> {
                 setHandlesBack(handleBack);
-                if (needsUs == showUs) return;
-                needsUs = showUs;
-                if (resumed) engine.updateUsPolling();
+                if (quoteView.equals(view)) return;
+                quoteView = view;
+                if (resumed) engine.viewChanged();
             });
         }
 
@@ -163,7 +163,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
 
     private String queryData(String type, String key) throws IOException, JSONException {
         if ("search".equals(type) && key.length() <= 40) return MarketApi.search(key).toString();
-        if ("global".equals(type)) return engine.global(key);
+        if ("previous".equals(type)) return engine.previousChange(key);
         if (!MarketApi.valid(key)) return null;
         if ("minutes".equals(type)) return MarketApi.minutes(key).toString();
         if ("detail".equals(type)) {
@@ -178,7 +178,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
                 + (value == null ? "null" : JSONObject.quote(value)) + ")"));
     }
 
-    @Override public boolean needsUsQuotes() { return needsUs; }
+    @Override public String quoteView() { return quoteView; }
 
     @Override public void changed(String state) {
         if (ready) emit("window.portState(" + JSONObject.quote(state) + ")");

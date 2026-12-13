@@ -2,9 +2,9 @@
 interface Window {
   AndroidPort: {
     ready(): void;
-    screen(handleBack: boolean, needsUs: boolean): void;
+    screen(handleBack: boolean, view: string): void;
     refresh(): void;
-    query(id: string, type: 'search' | 'detail' | 'minutes' | 'global', key: string): void;
+    query(id: string, type: 'search' | 'detail' | 'minutes' | 'previous', key: string): void;
     change(id: string, action: 'stocks' | 'monitor' | 'voice' | 'alarm' | 'cancel' | 'read', data: string): void;
   };
   portState(json: string): void;

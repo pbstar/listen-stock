@@ -1,61 +1,61 @@
 import {port} from './port.js';
-import {el, esc, fixed, pct, tone} from './ui.js';
+import {el, esc, fixed, pct, tone, updateHtml} from './ui.js';
 
-// 商品日线比实时报价大，按日复用已取到的涨跌幅及进行中的请求。
+// 商品日线按北京时间自然日缓存，切回页面时复用尚未完成的请求。
 const previous = new Map();
 
 function previousChange(code, date) {
   const saved = previous.get(code);
   if (saved?.date === date) return saved.request;
-  const request = port.query('global', code).then(value => {
-    if (value == null && previous.get(code)?.request === request) previous.delete(code);
-    return value;
+  const entry = {date, value: null, request: port.query('previous', code)};
+  previous.set(code, entry);
+  entry.request.then(value => {
+    entry.value = value;
+    if (value == null && previous.get(code) === entry) previous.delete(code);
   });
-  previous.set(code, {date, request});
-  return request;
+  return entry.request;
 }
 
-function group(title, items, rows, commodity = false) {
+function group(title, items, s, commodity = false) {
   const header = `<div class="columns titles"><strong>${title}</strong><span>现价</span><span>涨跌幅</span></div>`;
   return header + items.map(({code, name}) => {
-    const q = rows[code], color = tone(q?.pct);
+    const q = s.world[code], saved = previous.get(code);
+    const value = saved?.date === s.globalDate ? saved?.value : null;
+    const note = commodity ? `<small>昨 ${pct(value)}</small>` : '';
     return `<div class="columns world">
       <span class="name">${esc(name)}</span>
-      <span class="quote ${color}">${fixed(q?.price)}</span>
-      <span><b class="${color}">${pct(q?.pct)}</b>
-        ${commodity ? `<small id="${code}">昨 —</small>` : ''}</span></div>`;
+      <span class="quote ${tone(q?.pct)}">${fixed(q?.price)}</span>
+      <span><b class="${tone(q?.pct)}">${pct(q?.pct)}</b>${note}</span></div>`;
   }).join('');
 }
 
-// 一次只取一个品种，切走页面时不再发起其余日线请求。
-async function fillPrevious(commodities, result, active) {
-  for (const {code} of commodities) {
-    if (!result.rows[code]) continue;
-    const value = await previousChange(code, result.date);
-    if (!active()) return;
-    el(code).textContent = '昨 ' + pct(value);
+export function openGlobal(state) {
+  const list = el('rows'), {indices, commodities} = state.catalog.global;
+  let visible = true, loading = false, version = 0;
+  function draw() {
+    updateHtml(list, group('全球股指', indices, state) + group('商品', commodities, state, true));
   }
-}
-
-export function openGlobal({indices, commodities}) {
-  const list = el('rows');
-  let visible = true, version = 0;
-  function draw(rows) {
-    list.innerHTML = group('全球股指', indices, rows) + group('商品', commodities, rows, true);
+  async function update(next) {
+    state = next;
+    draw();
+    if (loading || !visible || !state.globalDate || version === state.globalVersion) return;
+    version = state.globalVersion;
+    loading = true;
+    const date = state.globalDate;
+    for (const {code} of commodities) {
+      const saved = previous.get(code);
+      if (!state.world[code] || (saved?.date === date && saved.value != null)) continue;
+      await previousChange(code, date);
+      if (!visible || state.globalDate !== date) break;
+      draw();
+    }
+    loading = false;
+    if (visible && state.globalDate !== date) update(state);
   }
-  async function refresh() {
-    if (!visible) return;
-    const id = ++version;
-    const result = await port.query('global', '');
-    if (id !== version || !result) return;
-    draw(result.rows);
-    fillPrevious(commodities, result, () => id === version);
-  }
-  draw({});
-  refresh();
+  update(state);
   return {
-    refresh,
-    show(active) { visible = active; if (active) refresh(); else version++; },
-    close() { version++; },
+    update,
+    show(active) { visible = active; if (active) update(state); },
+    close() { visible = false; },
   };
 }

@@ -28,8 +28,8 @@ const screens = {
 };
 
 function syncNavigation() {
-  const needsUs = screen === 'home' ? view.tab === 'sectors' : !!controller?.sector;
-  port.screen(stack.length > 0 || !!activeDialog(), needsUs);
+  const quotes = screen === 'home' ? view.tab : screen === 'detail' ? code : screen;
+  port.screen(stack.length > 0 || !!activeDialog(), quotes);
 }
 
 function render() {
@@ -42,7 +42,7 @@ function render() {
   page.innerHTML = screens[screen]();
   if (screen === 'home') {
     updateHome(state, view);
-    if (view.tab === 'global') controller = openGlobal(state.catalog.global);
+    if (view.tab === 'global') controller = openGlobal(state);
     el('rows').scrollTop = offsets[view.tab];
   }
   if (screen === 'settings') {
@@ -105,7 +105,10 @@ document.addEventListener('touchend', event => {
 // 行情快照到达时不替换编辑表单，否则会清空草稿并收起输入法。
 function sync() {
   if (!page.dataset.screen) return render();
-  if (screen === 'home') return updateHome(state, view);
+  if (screen === 'home') {
+    updateHome(state, view);
+    return controller?.update(state);
+  }
   if (screen === 'manage') return updateManage(state);
   if (screen === 'detail') controller.update(state);
   if (screen === 'settings') updateAlarms(state);
@@ -127,8 +130,10 @@ async function change(action, data) {
 async function toggleVoice() {
   const enabled = !state.book.voice;
   if (!await change('voice', {enabled})) return;
-  const active = Object.values(state.book.monitor).some(group => group.enabled);
-  if (enabled && !active) return toast('语音已开启，请在设置中启用监控');
+  if (enabled && !state.monitoring) {
+    return toast(state.book.monitor.mine.enabled && !stocks().length
+      ? '语音已开启，请先将标的加入自选' : '语音已开启，请在设置中启用监控');
+  }
   toast(enabled ? '已开启监控语音播报' : '已关闭语音播报');
 }
 
@@ -175,9 +180,13 @@ const actions = {
   cancel: id => change('cancel', id),
   up: symbol => move(symbol, -1),
   down: symbol => move(symbol, 1),
-  tab: key => { view.tab = key; render(); },
+  tab: key => {
+    if (key === view.tab) return;
+    view.tab = key;
+    render();
+  },
   sessions: () => toast(`A股更新 ${state.cnTime || '—'} · 美股更新 ${state.usTime || '—'}`),
-  refresh: () => { port.refresh(); controller?.refresh(); toast('正在更新行情'); },
+  refresh: () => { port.refresh(); controller?.refresh?.(); toast('正在更新行情'); },
 };
 
 page.addEventListener('pointerdown', event => {

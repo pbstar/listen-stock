@@ -53,8 +53,17 @@ final class WatchBook {
         return watches(key, message.optString("type")) && (!"mine".equals(key) || codes().contains(code));
     }
 
+    boolean monitors(String key) {
+        boolean mine = "mine".equals(key);
+        if (!enabled(key) || (mine && codes.isEmpty())) return false;
+        JSONObject rule = group(key);
+        return rule.optBoolean("rapid") || rule.optBoolean("timed") || (mine &&
+                (rule.optBoolean("large") || rule.optBoolean("lock") || rule.optBoolean("alarm")));
+    }
+
     boolean needsBackground() {
-        return enabled("indices") || enabled("sectors") || (enabled("mine") && stocks().length() > 0);
+        for (String key : GROUPS) if (monitors(key)) return true;
+        return false;
     }
 
     JSONObject summary() throws JSONException {

@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -62,13 +63,13 @@ final class Monitor {
         return q != null && q.optString("time").startsWith(date) && q.optBoolean("traded", true);
     }
 
-    JSONArray check(JSONObject quotes, MarketTime now) throws JSONException {
+    JSONArray check(JSONObject quotes, MarketTime now, Set<String> requested) throws JSONException {
         if (!now.date.equals(date)) reset();
         date = now.date;
         JSONArray alerts = new JSONArray();
         if (!now.open || !book.needsBackground()) return alerts;
         checkAlerts(alerts, quotes, now);
-        timed.append(alerts, quotes, now);
+        timed.append(alerts, quotes, now, requested);
         book.record(alerts);
         return alerts;
     }

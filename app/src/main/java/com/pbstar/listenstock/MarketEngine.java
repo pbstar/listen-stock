@@ -5,6 +5,9 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import java.io.IOException;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.Iterator;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -12,28 +15,30 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-// 页面与服务共用 A 股行情，美股对照只供前台页面使用。网络和解析在工作线程，状态在主线程更新。
+// 页面与服务共用 A 股行情，美股对照和全球行情只供前台页面使用。
 final class MarketEngine {
     interface Listener {
-        boolean needsUsQuotes();
+        String quoteView();
         void changed(String state);
     }
+    private enum Market { CHINA, US, GLOBAL }
+    private enum Trigger { POLL, ENTER, RESUME, MANUAL }
+
     private static final int INTERVAL_MS = 5000;
     private final Context context;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService workers = Executors.newFixedThreadPool(2);
+    private final ExecutorService workers = Executors.newFixedThreadPool(3);
     private final WatchBook book;
     private final MarketFeed feed;
     private final Monitor monitor;
     private final Runnable tick = this::poll;
-    private final Runnable usTick = () -> pollUs(false);
+    private final EnumMap<Market, Set<String>> pending = new EnumMap<>(Market.class);
+    private final EnumMap<Market, Trigger> followUp = new EnumMap<>(Market.class);
     private final JSONObject state = new JSONObject();
     private Listener listener;
     private ListenService service;
     private Announcer announcer;
-    private boolean cnBusy, usBusy, repeat;
     private boolean started;
-    private String previousUsSession = "休市";
 
     MarketEngine(Context context) {
         this.context = context;
@@ -43,7 +48,7 @@ final class MarketEngine {
         try {
             state.put("catalog", feed.catalog).put("thresholds", RapidMoves.thresholds())
                     .put("intervals", new JSONArray(WatchBook.INTERVALS))
-                    .put("quotes", new JSONObject()).put("weighted", new JSONObject());
+                    .put("quotes", new JSONObject()).put("weighted", new JSONObject()).put("world", new JSONObject());
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -51,29 +56,22 @@ final class MarketEngine {
 
     boolean needsBackground() { return book.needsBackground(); }
 
-    // 只供可见页面按需查询，全球代码不进入中美轮询、监控或播报。
-    String global(String code) throws IOException, JSONException {
-        MarketTime now = new MarketTime();
-        if (code.isEmpty()) {
-            JSONObject rows = MarketApi.quotes(feed.global, false, now);
-            if (rows.length() == 0) return null;
-            return new JSONObject().put("rows", rows).put("date", now.date).toString();
-        }
+    String previousChange(String code) throws IOException, JSONException {
         if (!code.startsWith("hf_") || !feed.global.contains(code)) return null;
-        return MarketApi.previousChange(code, now.date);
+        return MarketApi.previousChange(code, new MarketTime().date);
     }
 
     void attach(Listener page) {
         listener = page;
         lifecycle();
-        refresh();
+        requestVisible(Trigger.RESUME);
         publish();
     }
 
     void detach(Listener page) {
         if (listener != page) return;
         listener = null;
-        main.removeCallbacks(usTick);
+        followUp.clear();
         lifecycle();
     }
 
@@ -91,7 +89,7 @@ final class MarketEngine {
         if (run) main.postDelayed(tick, INTERVAL_MS);
         else {
             main.removeCallbacks(tick);
-            repeat = false;
+            followUp.clear();
             monitor.reset();
         }
     }
@@ -107,44 +105,42 @@ final class MarketEngine {
         }
     }
 
+    private String view() {
+        return listener == null ? "" : listener.quoteView();
+    }
+
     private void poll() {
         MarketTime now = new MarketTime();
-        if (now.open) request(false, now);
-        if (listener != null && !now.cnSession.equals(state.optString("cnSession"))) publish();
+        for (Market market : Market.values()) request(market, Trigger.POLL, now);
+        if (!now.cnSession.equals(state.optString("cnSession")) || !now.us.equals(state.optString("usSession"))) {
+            publish();
+        }
         main.postDelayed(tick, INTERVAL_MS);
     }
 
-    // 切换板块只调整美股请求，避免推迟 A 股监控和播报。
-    void updateUsPolling() {
-        main.removeCallbacks(usTick);
-        pollUs(true);
-    }
+    void viewChanged() { requestVisible(Trigger.ENTER); }
+    void refresh() { requestVisible(Trigger.MANUAL); }
 
-    private boolean usVisible() {
-        return listener != null && listener.needsUsQuotes();
-    }
-
-    private void pollUs(boolean force) {
-        if (!usVisible()) return;
+    private void requestVisible(Trigger trigger) {
+        if (listener == null) return;
         MarketTime now = new MarketTime();
-        boolean changed = !now.us.equals(previousUsSession);
-        if (force || changed || !"休市".equals(now.us)) request(true, now);
-        if (changed) publish();
-        previousUsSession = now.us;
-        main.postDelayed(usTick, INTERVAL_MS);
+        for (Market market : Market.values()) request(market, trigger, now);
     }
 
-    private void refreshChina() {
-        if (cnBusy) repeat = true;
-        else request(false, new MarketTime());
-    }
-
-    void refresh() {
-        // 回到前台时，进行中的后台请求可能只包含一个分组。
-        refreshChina();
-        updateUsPolling();
-        main.removeCallbacks(tick);
-        main.postDelayed(tick, INTERVAL_MS);
+    // 手动刷新只取当前页面，其他监控分组仍按原来的节奏轮询。
+    private Set<String> codes(Market market, Trigger trigger, MarketTime now) {
+        boolean poll = trigger == Trigger.POLL;
+        String view = view();
+        if (market == Market.CHINA) {
+            if (poll && !now.open) return Collections.emptySet();
+            return feed.chinaCodes(book, view, poll);
+        }
+        if (market == Market.US) {
+            if (poll && "休市".equals(now.us)) return Collections.emptySet();
+            return feed.usCodes(view);
+        }
+        boolean refresh = now.weekday || trigger == Trigger.ENTER || trigger == Trigger.MANUAL;
+        return refresh && "global".equals(view) ? feed.global : Collections.emptySet();
     }
 
     String change(String action, String json) throws JSONException {
@@ -154,58 +150,83 @@ final class MarketEngine {
         boolean rulesChanged = stocks || "monitor".equals(action);
         if (rulesChanged) monitor.retain();
         if (rulesChanged || "voice".equals(action)) syncVoice();
-        if (stocks && !before.containsAll(book.codes())) refreshChina();
+        if (stocks && !before.containsAll(book.codes()) && "mine".equals(view())) {
+            request(Market.CHINA, Trigger.ENTER, new MarketTime());
+        }
         publish();
         return result;
     }
 
-    private void request(boolean us, MarketTime now) {
-        if (!started || (us ? usBusy : cnBusy)) return;
-        boolean foreground = listener != null;
-        Set<String> codes = us ? feed.america : feed.chinaCodes(book, foreground);
-        if (codes.isEmpty()) return;
-        if (us) usBusy = true;
-        else cnBusy = true;
+    private void request(Market market, Trigger trigger, MarketTime now) {
+        if (!started) return;
+        Set<String> wanted = codes(market, trigger, now);
+        if (wanted.isEmpty()) return;
+        Set<String> running = pending.get(market);
+        if (running != null) {
+            if (!running.containsAll(wanted)) followUp.put(market, trigger);
+            return;
+        }
+        pending.put(market, wanted);
         workers.execute(() -> {
-            try {
-                JSONObject rows = feed.fetch(us, codes, now);
-                main.post(() -> received(us, rows, now, foreground));
-            } catch (IOException | JSONException | RuntimeException e) {
-                main.post(() -> received(us, new JSONObject(), now, foreground));
-            }
+            JSONObject rows = fetch(market, wanted, now);
+            main.post(() -> received(market, rows, now));
         });
     }
 
-    private void received(boolean us, JSONObject rows, MarketTime now, boolean foreground) {
-        if (us) usBusy = false;
-        else cnBusy = false;
-        if (!started || (us && !usVisible())) return;
-        MarketTime receivedAt = new MarketTime();
-        // 扩展时段和休市取价不同，跨时段返回的旧请求不能覆盖收盘行情。
-        if (us && !now.us.equals(receivedAt.us)) {
-            updateUsPolling();
-            return;
-        }
-        String key = us ? "us" : "cn";
+    private JSONObject fetch(Market market, Set<String> wanted, MarketTime now) {
         try {
-            // 后台按组取行情，只供监控使用，不能用残缺的快照覆盖前台列表。
-            if (foreground) {
-                state.put(key + "Error", rows.length() == 0);
-                if (rows.length() > 0) state.put(us ? "weighted" : "quotes", rows).put(key + "Time", receivedAt.clock);
-            }
-            if (!us && rows.length() > 0) process(rows, now);
-        } catch (JSONException e) {
-            Log.w("ListenStock", "行情格式异常", e);
+            if (market == Market.CHINA) return feed.china(wanted, now);
+            if (market == Market.US) return feed.weighted(wanted, now);
+            return MarketApi.quotes(wanted, false, now);
+        } catch (IOException | JSONException | RuntimeException e) {
+            return new JSONObject();
         }
-        if (!us && repeat) {
-            repeat = false;
-            if (listener != null || receivedAt.open) request(false, receivedAt);
-        }
-        publish();
     }
 
-    private void process(JSONObject quotes, MarketTime now) throws JSONException {
-        JSONArray messages = monitor.check(quotes, now);
+    private void received(Market market, JSONObject rows, MarketTime now) {
+        Set<String> requested = pending.remove(market);
+        Trigger next = followUp.remove(market);
+        if (!started) return;
+        MarketTime end = new MarketTime();
+        boolean stale = market == Market.US && !now.us.equals(end.us);
+        if (!stale) {
+            try {
+                cache(market, rows, requested, end);
+                if (market == Market.CHINA && rows.length() > 0) process(rows, now, requested);
+            } catch (JSONException e) {
+                Log.w("ListenStock", "行情格式异常", e);
+            }
+            publish();
+        }
+        // 请求期间可能又切换了页面，只补当前仍缺少的范围。
+        if (next != null && (stale || !requested.containsAll(codes(market, next, end)))) request(market, next, end);
+    }
+
+    // 列表保留上一次成功报价，监控只能使用本轮返回的原始数据。
+    private void cache(Market market, JSONObject rows, Set<String> requested, MarketTime end) throws JSONException {
+        String key = market == Market.CHINA ? "quotes" : market == Market.US ? "weighted" : "world";
+        JSONObject saved = state.getJSONObject(key);
+        for (Iterator<String> it = rows.keys(); it.hasNext();) {
+            String code = it.next();
+            saved.put(code, rows.get(code));
+        }
+        if (market == Market.GLOBAL) {
+            if (rows.length() > 0) {
+                state.put("globalDate", end.date).put("globalVersion", state.optInt("globalVersion") + 1);
+            }
+            return;
+        }
+        boolean us = market == Market.US;
+        Set<String> group = us ? feed.usCodes("sectors") : feed.indices.keySet();
+        if (!requested.containsAll(group)) return;
+        boolean ok = us ? rows.length() > 0 : group.stream().anyMatch(rows::has);
+        String prefix = us ? "us" : "cn";
+        state.put(prefix + "Error", !ok);
+        if (ok) state.put(prefix + "Time", end.clock);
+    }
+
+    private void process(JSONObject quotes, MarketTime now, Set<String> requested) throws JSONException {
+        JSONArray messages = monitor.check(quotes, now, requested);
         if (messages.length() == 0) return;
         ListenService.notifyAlerts(context, messages);
         if (announcer != null) announcer.accept(messages);
@@ -215,7 +236,7 @@ final class MarketEngine {
         if (listener == null) return;
         MarketTime now = new MarketTime();
         try {
-            state.put("book", book.summary()).put("open", now.open)
+            state.put("book", book.summary()).put("open", now.open).put("monitoring", needsBackground())
                     .put("cnSession", now.cnSession).put("usSession", now.us)
                     .put("speechStatus", announcer == null ? "" : announcer.status);
             listener.changed(state.toString());
