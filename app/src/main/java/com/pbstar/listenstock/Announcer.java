@@ -13,10 +13,24 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
     private final AudioManager audio;
     private final SpeechOutput speech;
     private final Runnable update;
-    private final Deque<JSONObject> alerts = new ArrayDeque<>();
-    private JSONObject playing;
+    private final Deque<Line> alerts = new ArrayDeque<>();
+    private final Deque<Line> reports = new ArrayDeque<>();
+    private Line playing;
     private boolean initialized;
     String status = "";
+
+    private static final class Line {
+        final JSONObject message, item;
+
+        Line(JSONObject message, JSONObject item) {
+            this.message = message;
+            this.item = item;
+        }
+
+        boolean allowed(WatchBook book) {
+            return book.allows(message, item.optString("code"));
+        }
+    }
 
     Announcer(Context context, Runnable update) {
         this.update = update;
@@ -27,14 +41,26 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
 
     void accept(JSONArray messages) {
         if (!status.isEmpty()) return;
-        for (int i = 0; i < messages.length(); i++) alerts.add(messages.optJSONObject(i));
+        for (int i = 0; i < messages.length(); i++) {
+            JSONObject message = messages.optJSONObject(i);
+            JSONArray items = message.optJSONArray("items");
+            if (items == null) {
+                alerts.add(new Line(message, message));
+                continue;
+            }
+            // 新一期到达时，上一期没读完的行情已经过时。
+            String group = message.optString("group");
+            reports.removeIf(line -> group.equals(line.message.optString("group")));
+            for (int j = 0; j < items.length(); j++) reports.add(new Line(message, items.optJSONObject(j)));
+        }
         next();
     }
 
     // 关闭某一类监控时，只撤掉这一类待播和正在播报的提醒。
     void retain(WatchBook book) {
-        alerts.removeIf(message -> !book.allows(message));
-        if (playing != null && !book.allows(playing)) {
+        alerts.removeIf(line -> !line.allowed(book));
+        reports.removeIf(line -> !line.allowed(book));
+        if (playing != null && !playing.allowed(book)) {
             stopCurrent();
             next();
         }
@@ -46,9 +72,10 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
     }
 
     private void next() {
-        if (!initialized || playing != null || alerts.isEmpty()) return;
-        playing = alerts.remove();
-        speech.speak(playing.optString("name") + "，" + playing.optString("body"));
+        if (!initialized || playing != null) return;
+        // 逐只播报，价格闹钟和异动提醒可在两只之间优先插入。
+        playing = alerts.isEmpty() ? reports.poll() : alerts.remove();
+        if (playing != null) speech.speak(playing.item.optString("name") + "，" + playing.item.optString("body"));
     }
 
     @Override public void result(boolean success) {
@@ -64,6 +91,7 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
 
     @Override public void interrupted(String reason) {
         alerts.clear();
+        reports.clear();
         stopCurrent();
         status = reason + "，重新开启语音可恢复";
         update.run();
@@ -83,6 +111,7 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
 
     void close() {
         alerts.clear();
+        reports.clear();
         playing = null;
         audio.unregisterAudioDeviceCallback(this);
         speech.close();

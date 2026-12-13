@@ -76,7 +76,7 @@ function back() {
 document.addEventListener('touchstart', event => {
   swipeStart = null;
   if (!stack.length || event.touches.length !== 1) return;
-  if (!(event.target instanceof Element) || event.target.closest('.plot, .reading, input, .picker, textarea')) return;
+  if (!(event.target instanceof Element) || event.target.closest('.plot, .reading, input, select, .picker, textarea')) return;
   const {clientX, clientY} = event.touches[0];
   swipeStart = {x: clientX, y: clientY, scrollY};
 }, {passive: true});
@@ -192,10 +192,11 @@ page.addEventListener('click', event => {
 
 page.addEventListener('change', async event => {
   const input = event.target;
-  if (!(input instanceof HTMLInputElement)) return;
+  if (!(input instanceof HTMLInputElement || input instanceof HTMLSelectElement)) return;
   const {group, option} = input.dataset;
   if (!group) return;
-  if (!await change('monitor', {group, option, value: input.checked}) && input.isConnected) syncSettings(state);
+  const value = input instanceof HTMLSelectElement ? Number(input.value) : input.checked;
+  if (!await change('monitor', {group, option, value}) && input.isConnected) syncSettings(state);
 });
 
 async function lookup() {

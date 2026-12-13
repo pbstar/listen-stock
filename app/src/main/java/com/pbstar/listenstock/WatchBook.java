@@ -11,6 +11,7 @@ import org.json.JSONObject;
 
 // 自选、闹钟和消息只在主线程修改。按操作提交，避免页面编辑时把后台已触发的闹钟写回。
 final class WatchBook {
+    static final String[] GROUPS = {"indices", "sectors", "mine"};
     private final SharedPreferences prefs;
     private Set<String> codes;
     final JSONObject data;
@@ -25,6 +26,11 @@ final class WatchBook {
             for (int i = 0; i < stocks().length(); i++) stored.add(stocks().getJSONObject(i).getString("code"));
             codes = Collections.unmodifiableSet(stored);
             if (!data.has("monitor")) migrate();
+            for (String key : GROUPS) {
+                JSONObject group = group(key);
+                if (!group.has("timed")) group.put("timed", false);
+                if (!validInterval(group.opt("interval"))) group.put("interval", 10);
+            }
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -41,10 +47,12 @@ final class WatchBook {
         return enabled(key) && group(key).optBoolean(type);
     }
 
-    boolean allows(JSONObject message) {
-        String group = message.optString("group");
-        return watches(group, message.optString("type"))
-                && (!"mine".equals(group) || codes().contains(message.optString("code")));
+    boolean allows(JSONObject message, String code) {
+        String key = message.optString("group");
+        if ("timed".equals(message.optString("type")) && message.optLong("time") < group(key).optLong("since")) {
+            return false;
+        }
+        return watches(key, message.optString("type")) && (!"mine".equals(key) || codes().contains(code));
     }
 
     boolean needsBackground() {
@@ -73,11 +81,25 @@ final class WatchBook {
         save();
     }
 
+    private boolean validInterval(Object value) {
+        return value instanceof Integer && (int) value >= 5 && (int) value <= 30;
+    }
+
     private void configure(JSONObject patch) throws JSONException {
         String key = patch.getString("group"), option = patch.getString("option");
         JSONObject target = group(key);
-        if (target == null || !target.has(option)) throw new JSONException("监控选项无效");
-        target.put(option, patch.getBoolean("value"));
+        if (target == null) throw new JSONException("监控分组无效");
+        Object value = patch.get("value");
+        if ("interval".equals(option)) {
+            if (!validInterval(value)) throw new JSONException("播报间隔须为 5 到 30 分钟的整数");
+        } else if (!(target.opt(option) instanceof Boolean) || !(value instanceof Boolean)) {
+            throw new JSONException("监控选项无效");
+        }
+        if (value.equals(target.opt(option))) return;
+        target.put(option, value);
+        if ("enabled".equals(option) || "timed".equals(option) || "interval".equals(option)) {
+            target.put("since", System.currentTimeMillis());
+        }
     }
 
     void change(String action, String json) throws JSONException {

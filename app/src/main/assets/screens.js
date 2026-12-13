@@ -2,13 +2,23 @@ import {action, codeText, el, esc, header, icon, label, updateHtml} from './ui.j
 
 const alerts = {rapid: '快速涨跌', alarm: '价格闹钟', large: '大单监控', lock: '封单监控'};
 
+function message(m, fresh) {
+  const title = m.type === 'timed' ? m.name : alerts[m.type];
+  const stamp = `<span class="line"><small class="${fresh ? 'new' : ''}">${esc(title)}</small>
+    <small>${new Date(m.time).toLocaleString('zh-CN', {hour12: false})}</small></span>`;
+  if (m.type === 'timed') {
+    return `<div class="message report">${stamp}${m.items.map(item =>
+      `<button data-act="detail" data-code="${item.code}">
+        <strong>${esc(item.name)}</strong><span>${esc(item.body)}</span></button>`).join('')}</div>`;
+  }
+  return `<button class="message" data-act="detail" data-code="${m.code}">${stamp}
+    <strong>${esc(m.name)}</strong>　${esc(m.body)}</button>`;
+}
+
 export function messages(s, unread) {
   const rows = [...s.book.messages].reverse();
   return header('消息') + (rows.length ? `<section class="panel">
-    ${rows.map((m, i) => `<button class="message" data-act="detail" data-code="${m.code}">
-      <span class="line"><small class="${i < unread ? 'new' : ''}">${alerts[m.type]}</small>
-        <small>${new Date(m.time).toLocaleString('zh-CN', {hour12: false})}</small></span>
-      <strong>${esc(m.name)}</strong>　${esc(m.body)}</button>`).join('')}</section>` :
+    ${rows.map((m, i) => message(m, i < unread)).join('')}</section>` :
     `<section class="empty">${icon('bell')}暂无消息<p>开启监控后，触发的提醒会出现在这里。</p></section>`);
 }
 

@@ -11,6 +11,17 @@ function option(key, item, title, hint = '') {
   </label>`;
 }
 
+function timedOption(key) {
+  const hint = key === 'sectors' ? '涨跌幅前 3 名和后 3 名' : '逐只播报现价和涨跌幅';
+  const minutes = Array.from({length: 26}, (_, i) => i + 5);
+  return option(key, 'timed', '定时播报', hint) +
+    `<label class="line interval" id="${key}Interval" hidden>播报间隔
+      <select data-group="${key}" data-option="interval" aria-label="${groups[key]}播报间隔">
+        ${minutes.map(m => `<option value="${m}">${m} 分钟</option>`).join('')}
+      </select>
+    </label>`;
+}
+
 function monitorPanel(s, key) {
   const hint = `近 1 分钟涨跌达到 ${s.thresholds[key]}%`;
   const extra = key === 'mine' ? option(key, 'large', '大单监控') + option(key, 'lock', '封单监控') +
@@ -20,7 +31,7 @@ function monitorPanel(s, key) {
       <input type="checkbox" role="switch" data-group="${key}" data-option="enabled">
     </label>
     <fieldset id="${key}Options" aria-label="${groups[key]}监控">
-      ${option(key, 'rapid', '快速涨跌', hint)}${extra}
+      ${option(key, 'rapid', '快速涨跌', hint)}${timedOption(key)}${extra}
     </fieldset>
     ${key === 'mine' ? `<div class="alarms">${alarmForm(s)}<div id="alarms"></div></div>` : ''}
   </section>`;
@@ -96,7 +107,7 @@ function alarmList(s) {
 }
 
 export function settings(s) {
-  return header('设置') + `<p class="tip">已开启的分组在交易时段后台刷新。勾选的项目触发时会发送提醒。板块仅监控 A 股 ETF。</p>
+  return header('设置') + `<p class="tip">开启分组后，交易时段后台刷新并发送提醒。板块仅监控 A 股 ETF。定时播报从开启或开盘起计时，午休后重新计时。语音由首页扬声器控制。</p>
     ${Object.keys(groups).map(key => monitorPanel(s, key)).join('')}
     <dialog id="alarmPicker" aria-labelledby="pickerTitle"></dialog>`;
 }
@@ -112,6 +123,9 @@ export function syncSettings(s) {
   const prefs = s.book.monitor;
   for (const key of Object.keys(groups)) {
     el(key + 'Options').toggleAttribute('disabled', !prefs[key].enabled);
+    const interval = el(key + 'Interval');
+    interval.hidden = !prefs[key].timed;
+    interval.querySelector('select').value = String(prefs[key].interval);
   }
   for (const input of document.querySelectorAll('input')) {
     const {group, option} = input.dataset;

@@ -108,6 +108,17 @@ input::placeholder { color: var(--muted); }
 .message:first-child { padding-top: 0; }
 .message:last-child { padding-bottom: 0; }
 .message .line { margin-bottom: 8px; }
+.report button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 0;
+  text-align: left;
+  font-weight: 400;
+}
+.report button span { text-align: right; }
 .new::before { content: "● "; }
 #toast {
   position: fixed;

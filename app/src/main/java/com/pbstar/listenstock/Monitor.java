@@ -21,6 +21,7 @@ final class Monitor {
     private final Map<String, RapidMoves> moves = new HashMap<>();
     private final MarketFeed feed;
     private final WatchBook book;
+    private final TimedReports timed;
     private String date = "";
 
     // 只留监控需要的字段，避免反复解析历史报价时间和保留整份行情。
@@ -41,6 +42,7 @@ final class Monitor {
     Monitor(MarketFeed feed, WatchBook book) {
         this.feed = feed;
         this.book = book;
+        timed = new TimedReports(feed, book);
     }
 
     void reset() {
@@ -66,6 +68,13 @@ final class Monitor {
         date = now.date;
         JSONArray alerts = new JSONArray();
         if (!now.open || !book.needsBackground()) return alerts;
+        checkAlerts(alerts, quotes, now);
+        timed.append(alerts, quotes, now);
+        book.record(alerts);
+        return alerts;
+    }
+
+    private void checkAlerts(JSONArray alerts, JSONObject quotes, MarketTime now) throws JSONException {
         Map<String, List<String>> alarms = dueAlarms(quotes);
         boolean locks = !now.auction && book.watches("mine", "lock");
         boolean largeOrders = now.stable && book.watches("mine", "large");
@@ -87,8 +96,6 @@ final class Monitor {
             if (locks) add(alerts, "mine", code, name, "lock", lock(code, tick));
             if (largeOrders) add(alerts, "mine", code, name, "large", large(code, tick));
         }
-        book.record(alerts);
-        return alerts;
     }
 
     // 指数或板块 ETF 同时在自选中时，采用更灵敏的专属阈值，只提醒一次。
