@@ -47,10 +47,11 @@ function picker(id, title, choice, extra = '') {
 function alarmForm(s) {
   const first = s.book.stocks[0];
   if (!first) return '<p>将标的加入自选后即可设置价格闹钟。</p>';
-  return `<form id="alarmForm"><fieldset id="alarmFields">
+  return `<form id="alarmForm" novalidate><fieldset id="alarmFields">
     ${picker('alarmStock', '选择自选标的', stockChoice(s, first), '<small id="current"></small>')}
     <div class="line">${picker('direction', '选择涨跌方向', directions[0])}
-      <input id="target" inputmode="decimal" aria-label="目标价" placeholder="目标价" required>
+      <div class="target"><input id="target" inputmode="decimal" aria-label="目标价" placeholder="目标价"
+        aria-describedby="targetUnit" required><span id="targetUnit"></span></div>
       <button class="primary">添加</button></div>
   </fieldset></form>`;
 }
@@ -95,12 +96,16 @@ export function chooseSetting(s, value, change) {
   updatePrice(s);
 }
 
+function priceUnit(s, code) {
+  return s.catalog.indices.some(item => item.code === code) ? '点' : '元';
+}
+
 function alarmList(s) {
   if (!s.book.alarms.length) return '';
   const stocks = new Map(s.book.stocks.map(item => [item.code, item]));
   return '<h3>已添加的价格闹钟</h3>' + s.book.alarms.map(a => {
     const name = label(stocks.get(a.code), s.quotes[a.code]);
-    const target = (a.above ? '涨至 ' : '跌至 ') + price(a.code, a.target);
+    const target = (a.above ? '涨至 ' : '跌至 ') + price(a.code, a.target) + priceUnit(s, a.code);
     return `<div class="line result"><span>${name}<small>${codeText(a.code)}</small></span>
       <b class="${a.above ? 'rise' : 'fall'}">${target}</b>
       ${action('cancel', '删除' + name + target + '的闹钟', esc(a.id))}</div>`;
@@ -116,7 +121,10 @@ export function settings(s) {
 function updatePrice(s) {
   if (!el('alarmStock')) return;
   const code = field('alarmStock').value;
-  el('current').textContent = '现价 ' + price(code, s.quotes[code]?.price);
+  const unit = priceUnit(s, code);
+  const current = price(code, s.quotes[code]?.price);
+  el('targetUnit').textContent = unit;
+  el('current').textContent = '现价 ' + (current === '—' ? current : current + unit);
 }
 
 export function syncSettings(s) {
@@ -148,6 +156,7 @@ export async function addAlarm(s, change) {
   const code = field('alarmStock').value;
   const input = field('target');
   const raw = input.value.trim(), target = Number(raw);
+  if (!raw) return toast('请输入目标价');
   const above = field('direction').value === 'above';
   const current = s.quotes[code]?.price;
   if (!/^\d+(\.\d+)?$/.test(raw) || !Number.isFinite(target) || target <= 0 ||

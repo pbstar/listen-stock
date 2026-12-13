@@ -56,6 +56,16 @@
 #current { white-space: nowrap; margin: 0; font-size: var(--label); }
 #alarmStock { width: 100%; min-height: 60px; }
 #direction { min-width: 82px; }
+.target { position: relative; display: flex; flex: 1; min-width: 0; }
+.target input#target { padding-right: 28px; }
+#targetUnit {
+  position: absolute;
+  right: 10px;
+  align-self: center;
+  color: var(--muted);
+  font-size: var(--label);
+  pointer-events: none;
+}
 
 #settingsPicker[open] { align-items: flex-end; }
 .sheet {
