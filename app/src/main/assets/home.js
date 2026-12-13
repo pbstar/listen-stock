@@ -52,7 +52,7 @@ function createRow(code, mine) {
   const row = document.createElement('div');
   row.className = 'watch';
   row.dataset.code = code;
-  row.innerHTML = `<button class="delete" data-act="close" data-code="${code}" aria-haspopup="dialog">删除</button>`;
+  row.innerHTML = `<button class="delete" data-act="close" data-code="${code}" aria-haspopup="dialog">移除</button>`;
   row.prepend(button);
   return row;
 }
@@ -80,7 +80,7 @@ function updateRows(list, s, view) {
   if (!rows.length) {
     if (list.querySelector('.empty')) return;
     list.innerHTML = `<div class="empty">还没有自选标的
-      <button class="primary" data-act="add">${icon('add')}添加自选</button></div>`;
+      <button class="primary" data-act="add">${icon('add')}加入自选</button></div>`;
     return;
   }
   list.querySelector('.empty')?.remove();
@@ -113,7 +113,7 @@ function listHeader(s, view) {
 }
 
 function tools(tab) {
-  if (tab === 'mine') return action('manage', '管理与排序') + action('add', '添加自选');
+  if (tab === 'mine') return action('manage', '管理与排序') + action('add', '加入自选');
   if (tab === 'sectors') return '<span id="usStatus"></span>';
   return '';
 }

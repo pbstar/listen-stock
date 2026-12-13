@@ -45,8 +45,8 @@ export async function updateMessages(y) {
 }
 
 export function search() {
-  return header('添加自选') + `<section class="panel">
-    <form id="search" class="line"><input id="keyword" type="search" maxlength="40" autocomplete="off"
+  return header('加入自选') + `<section class="panel">
+    <form id="search" class="line" novalidate><input id="keyword" type="search" maxlength="40" autocomplete="off"
       placeholder="名称或代码，如 600519" aria-label="名称或代码" required>
       <button class="primary">搜索</button></form>
     <div id="results"><p>支持沪、深、京股票和场内基金。</p></div></section>`;
@@ -59,14 +59,14 @@ export function results(rows, stocks) {
     const added = stocks.some(item => item.code === code);
     return `<div class="line result"><span class="name">${esc(name)}<small>${codeText(code)}</small></span>
       <button class="soft" data-act="join" data-code="${code}" ${added ? 'disabled' : ''}>
-        ${added ? '已添加' : '加自选'}</button></div>`;
+        ${added ? '已加入自选' : '加入自选'}</button></div>`;
   }).join('');
 }
 
 export function manage() {
   return header('管理自选', '<button class="active" data-act="back">完成</button>') +
     `<section class="panel"><div id="managed"></div>
-      <button class="wide active" data-act="add">${icon('add')}添加自选</button></section>
+      <button class="wide active" data-act="add">${icon('add')}加入自选</button></section>
       <p>上移或下移后，首页会恢复自定义顺序。</p>`;
 }
 

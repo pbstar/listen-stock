@@ -46,7 +46,7 @@ function picker(id, title, choice, extra = '') {
 
 function alarmForm(s) {
   const first = s.book.stocks[0];
-  if (!first) return '<p>添加自选标的后即可设置价格闹钟。</p>';
+  if (!first) return '<p>将标的加入自选后即可设置价格闹钟。</p>';
   return `<form id="alarmForm"><fieldset id="alarmFields">
     ${picker('alarmStock', '选择自选标的', stockChoice(s, first), '<small id="current"></small>')}
     <div class="line">${picker('direction', '选择涨跌方向', directions[0])}

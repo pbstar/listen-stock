@@ -218,7 +218,7 @@ page.addEventListener('change', event => {
 
 async function lookup() {
   const key = field('keyword').value.trim().toLowerCase();
-  if (!key) return;
+  if (!key) return toast('请输入标的名称或代码');
   const id = ++searchId;
   el('results').textContent = '正在搜索…';
   let rows = await port.query('search', key);
