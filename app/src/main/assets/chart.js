@@ -1,4 +1,4 @@
-import {fixed, formatMoney, formatVolume, pct, price, tone} from './ui.js';
+import {fixed, formatMoney, pct, price, tone} from './ui.js';
 
 const slots = Array.from({length: 242}, (_, i) => {
   const m = i < 121 ? 570 + i : 780 + i - 121;
@@ -103,7 +103,7 @@ function ratioOverlay(day) {
   const low = Math.min(.95, ...values);
   const high = Math.max(1.05, ...values);
   const y = value => 174 + (high - value) / (high - low) * 52;
-  return path(day, 'ratio', y);
+  return `<path class="baseline ratio-base" d="M0 ${fixed(y(1))}H320"/>${path(day, 'ratio', y)}`;
 }
 
 function drawing(data, code, base) {
@@ -122,13 +122,12 @@ function drawing(data, code, base) {
 }
 
 function mountChart(node) {
-  node.innerHTML = `<div class="line"><h2>分时</h2><small></small></div>
-    <p class="legend">成交量</p>
-    <svg viewBox="0 0 320 233" class="plot" role="img" aria-label="分时价格、分钟成交量和成交额"></svg>
+  node.innerHTML = `<div class="line"><h2>分时</h2>
+      <div class="legend">成交量<span>实时额比</span><span>1×</span></div></div>
+    <svg viewBox="0 0 320 233" class="plot" role="img" aria-label="分时价格、分钟成交量和实时额比"></svg>
     <div class="line times">09:30<span>11:30 / 13:00</span>15:00</div>
     <div class="reading">
-      <div class="prices"><span></span><span></span><span></span><span></span></div>
-      <div class="trades"><span></span><span></span><span></span></div>
+      <span></span><span></span><span></span><span></span><span></span><span></span>
     </div>`;
 }
 
@@ -137,14 +136,12 @@ export function chart(node, data, code, close) {
   if (!node.querySelector('.plot')) mountChart(node);
   const plot = node.querySelector('.plot');
   const {svg, y} = drawing(data, code, close);
-  node.querySelector('small').textContent = data.stamp;
   plot.innerHTML = svg;
   bindCursor(plot, data, y, readout(node, data, code, close));
 }
 
 function readout(node, data, code, close) {
-  const [time, current, change, average, quantity, money, ratio] = node.querySelectorAll('.reading span');
-  node.querySelector('.prices').classList.toggle('no-average', !data.withAverage);
+  const [time, current, change, average, money, ratio] = node.querySelectorAll('.reading span');
   average.hidden = !data.withAverage;
   return (i, inspecting) => {
     const point = data.day[i];
@@ -153,11 +150,10 @@ function readout(node, data, code, close) {
     current.textContent = price(code, point?.price);
     change.textContent = pct(move);
     change.className = tone(move);
-    average.textContent = point?.average ? '均 ' + price(code, point.average) : '';
-    quantity.textContent = point ? '量 ' + formatVolume(point.minuteVolume) : '';
-    money.textContent = point ? '额 ' + formatMoney(point.minuteAmount) : '';
+    average.textContent = point?.average ? '均' + price(code, point.average) : '';
+    money.textContent = point ? '额' + formatMoney(point.minuteAmount) : '';
     const value = point?.ratio == null ? '—' : fixed(point.ratio) + '×';
-    ratio.textContent = inspecting && point ? '实时额比 ' + value : '';
+    ratio.textContent = inspecting && point ? '额比' + value : '';
   };
 }
 

@@ -76,7 +76,7 @@ function back() {
 document.addEventListener('touchstart', event => {
   swipeStart = null;
   if (!stack.length || event.touches.length !== 1) return;
-  if (!(event.target instanceof Element) || event.target.closest('.plot, input, .picker, textarea')) return;
+  if (!(event.target instanceof Element) || event.target.closest('.plot, .reading, input, .picker, textarea')) return;
   const {clientX, clientY} = event.touches[0];
   swipeStart = {x: clientX, y: clientY, scrollY};
 }, {passive: true});

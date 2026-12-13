@@ -6,7 +6,7 @@ import {action, codeText, el, esc, field, fixed, formatMoney, formatVolume, head
 function metrics(code, q, data, live) {
   const items = [
     ['今开', price(code, q.open)], ['最高', price(code, q.high)], ['最低', price(code, q.low)],
-    ['昨收', price(code, q.close)], ['成交量（手）', formatVolume(q.volume)], ['成交额', formatMoney(q.amount)],
+    ['昨收', price(code, q.close)], ['成交量(手)', formatVolume(q.volume)], ['成交额', formatMoney(q.amount)],
     ['昨日同期额', formatMoney(data?.previous)],
     ['换手率', q.turnover == null ? '—' : fixed(q.turnover) + '%'],
     ['市盈率', fixed(q.pe)], ['总市值', q.cap > 0 ? formatMoney(q.cap) : '—'],
@@ -27,7 +27,7 @@ export function detail(code) {
     <button class="wide primary" data-act="join" id="follow" data-code="${code}"></button>`;
 }
 
-function summary({state: s, code, sector, failed, stale}, q) {
+function summary({state: s, code, sector, failed, stale, data}, q) {
   const stock = s.book.stocks.find(item => item.code === code);
   const name = q.name || stock?.name || sector?.name || codeText(code);
   const error = failed ? '详细行情更新失败' : stale ? '分时更新失败' : '';
@@ -36,7 +36,7 @@ function summary({state: s, code, sector, failed, stale}, q) {
   button.disabled = !!stock || !q.name;
   return `<div class="line"><h2>${esc(name)}</h2><small>${codeText(code)}</small></div>
     <div class="ticker ${tone(q.pct)}"><strong>${price(code, q.price)}</strong>${pct(q.pct)}</div>
-    <small>${esc(q.time || '暂无报价')} ${error}</small>
+    <small>${esc(q.time || data?.stamp || '暂无报价')} ${error}</small>
     ${sector ? `<p>${esc(sector.name)} · 美股 ${s.usError ? '更新失败' : pct(s.weighted[code])}</p>` : ''}`;
 }
 
