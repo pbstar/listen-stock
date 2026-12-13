@@ -7,9 +7,8 @@ import {addAlarm, chooseSetting, openPicker, settings, syncSettings} from './set
 import {confirmRemoval, manage, messages, results, search, updateManage} from './screens.js';
 
 const page = el('page');
-const lastTab = localStorage.getItem('tab');
 const view = {
-  tab: lastTab === 'sectors' || lastTab === 'global' ? lastTab : 'mine',
+  tab: 'mine',
   mine: localStorage.getItem('mine') || '',
   sectors: localStorage.getItem('sectors') ?? 'cn',
 };
@@ -48,7 +47,7 @@ function render() {
     controller = openDetail(code, state);
     needsUs = !!controller.sector;
   }
-  // 首屏恢复和切换首页 Tab 都会走 render，但不会走 show。
+  // 首屏加载和切换首页 Tab 都会走 render，但不会走 show。
   port.screen(screen, needsUs);
   if (screen === 'add') {
     matches = [];
@@ -115,7 +114,7 @@ function sync() {
   }
 }
 
-function preference(key, value) {
+function saveSort(key, value) {
   view[key] = value;
   localStorage.setItem(key, value);
 }
@@ -152,13 +151,13 @@ function move(symbol, delta) {
   const i = rows.findIndex(item => item.code === symbol);
   if (i < 0 || !rows[i + delta]) return;
   rows.splice(i + delta, 0, rows.splice(i, 1)[0]);
-  preference('mine', '');
+  saveSort('mine', '');
   change('stocks', rows);
 }
 
 function sort(key) {
   const current = view[view.tab];
-  preference(view.tab, current === key ? key + 'Asc' : current === key + 'Asc' ? '' : key);
+  saveSort(view.tab, current === key ? key + 'Asc' : current === key + 'Asc' ? '' : key);
   updateHome(state, view);
   el('rows').scrollTop = 0;
 }
@@ -170,9 +169,7 @@ const actions = {
   cancel: id => change('cancel', id),
   up: symbol => move(symbol, -1),
   down: symbol => move(symbol, 1),
-  mine: () => { preference('tab', 'mine'); render(); },
-  sectors: () => { preference('tab', 'sectors'); render(); },
-  global: () => { preference('tab', 'global'); render(); },
+  tab: key => { view.tab = key; render(); },
   sessions: () => toast(`A股更新 ${state.cnTime || '—'} · 美股更新 ${state.usTime || '—'}`),
   refresh: () => { port.refresh(); controller?.refresh(); toast('正在更新行情'); },
 };

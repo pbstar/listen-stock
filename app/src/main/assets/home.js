@@ -128,7 +128,7 @@ export function home({tab}) {
   return `<div id="overview"><div id="masthead"></div><section class="market" id="market"></section></div>
     <section class="list">
     <nav>${Object.entries(tabs).map(([key, name]) =>
-      `<button data-act="${key}" aria-pressed="${key === tab}">${name}</button>`).join('')}
+      `<button data-act="tab" data-code="${key}" aria-pressed="${key === tab}">${name}</button>`).join('')}
       ${tools(tab)}
     </nav>
     <div id="listHeader"></div>
