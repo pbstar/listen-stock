@@ -38,7 +38,7 @@ async function fillPrevious(commodities, result, active) {
 }
 
 export function openGlobal({indices, commodities}) {
-  const list = el('rows'), stamp = el('globalTime');
+  const list = el('rows');
   let visible = true, version = 0;
   function draw(rows) {
     list.innerHTML = group('全球股指', indices, rows) + group('商品', commodities, rows, true);
@@ -46,11 +46,8 @@ export function openGlobal({indices, commodities}) {
   async function refresh() {
     if (!visible) return;
     const id = ++version;
-    stamp.textContent = '正在更新';
     const result = await port.query('global', '');
-    if (id !== version) return;
-    stamp.textContent = result?.time || '更新失败，重试';
-    if (!result) return;
+    if (id !== version || !result) return;
     draw(result.rows);
     fillPrevious(commodities, result, () => id === version);
   }

@@ -92,7 +92,7 @@ nav button[aria-pressed=true]::after {
   background: var(--accent);
   border-radius: 3px;
 }
-nav button[data-act=manage], nav .stamp, #sessions { margin-left: auto; }
+nav button[data-act=manage], #sessions { margin-left: auto; }
 nav button[data-act=add] { color: var(--accent); }
 #sessions b { font-weight: 500; }
 #sessions { flex-shrink: 1; flex-wrap: wrap; justify-content: flex-end; row-gap: 0; }

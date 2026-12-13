@@ -57,8 +57,7 @@ final class MarketEngine {
         if (code.isEmpty()) {
             JSONObject rows = MarketApi.quotes(feed.global, false, now);
             if (rows.length() == 0) return null;
-            return new JSONObject().put("rows", rows).put("date", now.date)
-                    .put("time", new MarketTime().clock).toString();
+            return new JSONObject().put("rows", rows).put("date", now.date).toString();
         }
         if (!code.startsWith("hf_") || !feed.global.contains(code)) return null;
         return MarketApi.previousChange(code, now.date);

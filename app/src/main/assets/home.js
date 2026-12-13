@@ -116,11 +116,8 @@ function listHeader(s, view) {
 
 function tools(tab) {
   if (tab === 'mine') return action('manage', '管理与排序') + action('add', '添加自选');
-  if (tab === 'global') {
-    return `<button class="stamp" data-act="refresh" aria-label="刷新全球行情">
-      <span id="globalTime">正在更新</span>${icon('refresh')}</button>`;
-  }
-  return '<button id="sessions" data-act="sessions" title="查看行情更新时间"></button>';
+  if (tab === 'sectors') return '<button id="sessions" data-act="sessions" title="查看行情更新时间"></button>';
+  return '';
 }
 
 export function home({tab}) {
