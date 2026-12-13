@@ -14,7 +14,7 @@ import org.json.JSONObject;
 
 final class MarketFeed {
     final JSONObject catalog;
-    final Set<String> indices = new LinkedHashSet<>();
+    final Map<String, String> indices = new LinkedHashMap<>();
     final Map<String, String> sectors = new LinkedHashMap<>();
     final Set<String> america = new LinkedHashSet<>();
     final Set<String> global = new LinkedHashSet<>();
@@ -25,7 +25,11 @@ final class MarketFeed {
             StringBuilder raw = new StringBuilder();
             for (String s; (s = reader.readLine()) != null;) raw.append(s);
             catalog = new JSONObject(raw.toString());
-            addCodes(indices, catalog.getJSONArray("indices"));
+            JSONArray indexList = catalog.getJSONArray("indices");
+            for (int i = 0; i < indexList.length(); i++) {
+                JSONObject item = indexList.getJSONObject(i);
+                indices.put(item.getString("code"), item.getString("name"));
+            }
             JSONObject world = catalog.getJSONObject("global");
             addCodes(global, world.getJSONArray("indices"));
             addCodes(global, world.getJSONArray("commodities"));
@@ -45,9 +49,14 @@ final class MarketFeed {
         for (int i = 0; i < items.length(); i++) target.add(items.getJSONObject(i).getString("code"));
     }
 
+    String alertName(String code, JSONObject quote) throws JSONException {
+        String name = indices.getOrDefault(code, sectors.get(code));
+        return name != null ? name : quote.getString("name");
+    }
+
     Set<String> chinaCodes(WatchBook book, boolean foreground) {
         Set<String> codes = new LinkedHashSet<>();
-        if (foreground || book.enabled("indices")) codes.addAll(indices);
+        if (foreground || book.enabled("indices")) codes.addAll(indices.keySet());
         if (foreground || book.enabled("sectors")) codes.addAll(sectors.keySet());
         if (foreground || book.enabled("mine")) codes.addAll(book.codes());
         return codes;

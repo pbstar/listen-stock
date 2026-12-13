@@ -2,7 +2,6 @@ package com.pbstar.listenstock;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
-import java.util.Locale;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -27,16 +26,6 @@ final class RapidMoves {
         }
     }
 
-    static final class Hit {
-        final int seconds;
-        final double move;
-
-        Hit(int seconds, double move) {
-            this.seconds = seconds;
-            this.move = move;
-        }
-    }
-
     private static final class Sample {
         final int time;
         final double price;
@@ -50,34 +39,29 @@ final class RapidMoves {
         return new JSONObject().put("indices", INDEX.json()).put("sectors", SECTOR.json()).put("mine", STOCK.json());
     }
 
-    Hit check(int time, double price, String group) {
-        if (time <= 0 || !Double.isFinite(price) || price <= 0) return null;
+    double check(int time, double price, String group) {
+        if (time <= 0 || !Double.isFinite(price) || price <= 0) return 0;
         Sample last = samples.peekLast();
-        if (last != null && time <= last.time) return null;
+        if (last != null && time <= last.time) return 0;
         if (last != null && time - last.time > 15) samples.clear();
         samples.addLast(new Sample(time, price));
         while (time - samples.getFirst().time > LONG + TOLERANCE) samples.removeFirst();
 
         Limits limits = "indices".equals(group) ? INDEX : "sectors".equals(group) ? SECTOR : STOCK;
         // 同一笔报价最多提醒一次，两个窗口走势相反时也以最近 30 秒为准。
-        Hit recent = detect(time, price, SHORT, limits.halfMinute);
-        return recent != null ? recent : detect(time, price, LONG, limits.minute);
+        double recent = detect(time, price, SHORT, limits.halfMinute);
+        return recent != 0 ? recent : detect(time, price, LONG, limits.minute);
     }
 
-    private Hit detect(int time, double price, int seconds, double threshold) {
+    private double detect(int time, double price, int seconds, double threshold) {
         Sample baseline = null;
         for (Sample sample : samples) {
             int age = time - sample.time;
             if (age < seconds) break;
             if (age <= seconds + TOLERANCE) baseline = sample;
         }
-        if (baseline == null) return null;
+        if (baseline == null) return 0;
         double move = (price - baseline.price) * 100 / baseline.price;
-        return Math.abs(move) + 1e-9 >= threshold ? new Hit(seconds, move) : null;
-    }
-
-    static String describe(int seconds, double move) {
-        return String.format(Locale.ROOT, "%s%s%.2f%%", seconds == SHORT ? "30秒" : "1分钟",
-                move > 0 ? "拉升" : "下挫", Math.abs(move));
+        return Math.abs(move) + 1e-9 >= threshold ? move : 0;
     }
 }

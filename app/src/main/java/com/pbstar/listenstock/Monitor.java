@@ -9,7 +9,6 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -87,31 +86,30 @@ final class Monitor {
             boolean orders = (locks || largeOrders) && book.codes().contains(code) && q.has("side");
             if (group == null && !orders && !alarms.containsKey(code)) continue;
             Tick tick = new Tick(q);
-            String name = q.getString("name");
             if (group != null) rapid(alerts, group, code, q, tick);
             for (String body : alarms.getOrDefault(code, Collections.emptyList())) {
-                addStock(alerts, code, name, "alarm", body);
+                addStock(alerts, code, q, "alarm", body);
             }
             if (!orders) continue;
-            if (locks) addStock(alerts, code, name, "lock", lock(code, tick));
-            if (largeOrders) addStock(alerts, code, name, "large", large(code, tick));
+            if (locks) addStock(alerts, code, q, "lock", lock(code, tick));
+            if (largeOrders) addStock(alerts, code, q, "large", large(code, tick));
         }
     }
 
     // 指数或板块 ETF 同时在自选中时，采用更灵敏的专属阈值，只提醒一次。
     private String rapidGroup(String code) {
-        if (feed.indices.contains(code) && book.watches("indices", "rapid")) return "indices";
+        if (feed.indices.containsKey(code) && book.watches("indices", "rapid")) return "indices";
         if (feed.sectors.containsKey(code) && book.watches("sectors", "rapid")) return "sectors";
         return book.codes().contains(code) && book.watches("mine", "rapid") ? "mine" : null;
     }
 
     private void rapid(JSONArray alerts, String group, String code, JSONObject quote, Tick tick) throws JSONException {
         RapidMoves window = moves.computeIfAbsent(code, key -> new RapidMoves());
-        RapidMoves.Hit hit = window.check(tick.time, tick.price, group);
-        if (hit == null) return;
-        String name = "sectors".equals(group) ? feed.sectors.get(code) + "板块" : quote.getString("name");
-        String body = RapidMoves.describe(hit.seconds, hit.move) + "，今日" + TimedReports.movement(quote.getDouble("pct"));
-        alerts.put(message(group, code, name, "rapid", body).put("move", hit.move).put("seconds", hit.seconds));
+        double move = window.check(tick.time, tick.price, group);
+        if (move == 0) return;
+        double pct = quote.getDouble("pct");
+        String body = AlertText.direction(move) + "，" + AlertText.daily(pct);
+        alerts.put(message(group, code, quote, "rapid", body).put("move", move).put("pct", pct));
     }
 
     // 闹钟只扫描一次，按标的归集后仍按原行情顺序播报。
@@ -128,21 +126,21 @@ final class Monitor {
             boolean above = alarm.getBoolean("above");
             double target = alarm.getDouble("target");
             if (above ? price < target : price > target) continue;
-            String body = "现价 " + price + (above ? "，已涨至 " : "，已跌至 ") + target;
+            String body = AlertText.alarm(above, target, price, feed.indices.containsKey(code));
             due.computeIfAbsent(code, key -> new ArrayList<>()).add(body);
             alarms.remove(i);
         }
         return due;
     }
 
-    private void addStock(JSONArray alerts, String code, String name, String type, String body) throws JSONException {
-        if (!body.isEmpty()) alerts.put(message("mine", code, name, type, body));
+    private void addStock(JSONArray alerts, String code, JSONObject quote, String type, String body) throws JSONException {
+        if (!body.isEmpty()) alerts.put(message("mine", code, quote, type, body));
     }
 
-    private JSONObject message(String group, String code, String name, String type, String body)
+    private JSONObject message(String group, String code, JSONObject quote, String type, String body)
             throws JSONException {
         return new JSONObject().put("group", group).put("type", type).put("code", code)
-                .put("name", name).put("body", body).put("time", System.currentTimeMillis());
+                .put("name", feed.alertName(code, quote)).put("body", body).put("time", System.currentTimeMillis());
     }
 
     private String lock(String code, Tick q) {
@@ -151,12 +149,14 @@ final class Monitor {
         prior.put(code, q);
         if (prev == null) return "";
         if (!prev.side.equals(q.side)) {
-            return q.side.isEmpty() ? prev.side + "已开板" : q.side + "，封单 " + money(q.locked);
+            return q.side.isEmpty() ? prev.side + "开板" : q.side + "，封单" + AlertText.money(q.locked);
         }
         double change = Math.abs(q.locked - prev.locked);
         if (q.side.isEmpty() || change <= 7e6) return "";
         if (prev.locked > 0 && Math.round(change * 100 / prev.locked) <= 7) return "";
-        return (q.locked > prev.locked ? "封单增加 " : "封单减少 ") + money(change);
+        boolean increase = q.locked > prev.locked;
+        return q.side + (increase ? "封单增加" : "封单减少") + AlertText.money(change)
+                + (increase ? "，现有" : "，剩余") + AlertText.money(q.locked);
     }
 
     private String large(String code, Tick q) {
@@ -179,7 +179,7 @@ final class Monitor {
         if (avg < 0 || last < 2e6 || delta < Math.max(1e6, avg) || Math.abs(move) < prev.price * 0.001) return "";
         double ratio = avg > 0 ? last / avg : Double.POSITIVE_INFINITY;
         boolean huge = (ratio > 5 && delta > 7e6) || (ratio > 9 && delta > 3e6);
-        return (huge ? "超大单" : "大单") + (move > 0 ? "买入" : "卖出") + "约 " + money(delta);
+        return (huge ? "超大单" : "大单") + (move > 0 ? "买入" : "卖出") + "约" + AlertText.money(delta);
     }
 
     private static int seconds(JSONObject q) {
@@ -188,10 +188,5 @@ final class Monitor {
         } catch (DateTimeParseException e) {
             return 0;
         }
-    }
-
-    private String money(double value) {
-        return String.format(Locale.ROOT, "%.1f", value >= 1e8 ? value / 1e8 : value / 1e4)
-                + (value >= 1e8 ? "亿" : "万");
     }
 }

@@ -21,6 +21,8 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
     private final Deque<Line> queue = new ArrayDeque<>();
     private List<Line> playing = Collections.emptyList();
     private int round;
+    private int lastReportRound;
+    private String lastReportGroup;
     private boolean initialized;
     String status = "";
 
@@ -105,19 +107,28 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
 
     private String text(List<Line> lines) {
         Line first = lines.get(0);
+        if (first.message.has("items")) return reportText(first);
         if (lines.size() == 1) return first.item.optString("name") + "，" + first.item.optString("body");
         String group = first.message.optString("group");
         String unit = "indices".equals(group) ? "个大盘指数" : "sectors".equals(group) ? "个板块" : "只自选标的";
-        String direction = first.move > 0 ? "上涨" : "下跌";
         StringBuilder text = new StringBuilder().append(lines.size()).append(unit)
-                .append("快速").append(direction).append("，其中");
+                .append(AlertText.direction(first.move)).append("，其中");
         for (int i = 0; i < TOP_MOVES; i++) {
             Line line = lines.get(i);
             if (i > 0) text.append("，");
-            text.append(line.item.optString("name")).append("，")
-                    .append(RapidMoves.describe(line.message.optInt("seconds"), line.move));
+            text.append(line.item.optString("name")).append(AlertText.daily(line.message.optDouble("pct")));
         }
         return text.toString();
+    }
+
+    private String reportText(Line line) {
+        String group = line.message.optString("group");
+        boolean opening = line.round != lastReportRound;
+        String prefix = opening ? AlertText.opening(line.message.optLong("time")) : "";
+        if (opening || !group.equals(lastReportGroup)) prefix += AlertText.group(group) + "。";
+        lastReportRound = line.round;
+        lastReportGroup = group;
+        return prefix + line.item.optString("name") + line.item.optString("body");
     }
 
     @Override public void result(boolean success) {

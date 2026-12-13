@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -28,12 +27,12 @@ final class TimedReports {
             if (due <= rule.optLong("reportedAt")) continue;
             JSONArray items = rows(group, quotes, now);
             if (items.length() == 0) continue;
-            String title = "indices".equals(group) ? "大盘" : "mine".equals(group) ? "自选" : "板块";
+            String title = AlertText.group(group);
             JSONObject first = items.getJSONObject(0);
-            String preview = first.getString("name") + "，" + first.getString("body");
+            String preview = first.getString("name") + first.getString("body");
             if (items.length() > 1) preview += " 等 " + items.length() + " 项";
             alerts.put(new JSONObject().put("type", "timed").put("group", group).put("items", items)
-                    .put("name", title + "定时播报").put("body", preview).put("time", System.currentTimeMillis()));
+                    .put("name", title + "定时播报").put("body", preview).put("time", now.cn.toInstant().toEpochMilli()));
             rule.put("reportedAt", due);
         }
     }
@@ -50,7 +49,7 @@ final class TimedReports {
     private JSONArray rows(String group, JSONObject quotes, MarketTime now) throws JSONException {
         boolean sectors = "sectors".equals(group);
         Collection<String> codes = sectors ? feed.sectors.keySet()
-                : "mine".equals(group) ? book.codes() : feed.indices;
+                : "mine".equals(group) ? book.codes() : feed.indices.keySet();
         String open = now.date + " " + now.sessionStart;
         List<String> valid = new ArrayList<>();
         for (String code : codes) {
@@ -66,15 +65,9 @@ final class TimedReports {
         JSONArray items = new JSONArray();
         for (String code : valid) {
             JSONObject q = quotes.getJSONObject(code);
-            String name = sectors ? feed.sectors.get(code) + "板块" : q.getString("name");
-            items.put(new JSONObject().put("name", name).put("code", code)
-                    .put("body", movement(q.getDouble("pct"))));
+            items.put(new JSONObject().put("name", feed.alertName(code, q)).put("code", code)
+                    .put("body", AlertText.daily(q.getDouble("pct"))));
         }
         return items;
-    }
-
-    static String movement(double pct) {
-        if (pct == 0) return "持平";
-        return String.format(Locale.ROOT, "%s%.2f%%", pct > 0 ? "上涨" : "下跌", Math.abs(pct));
     }
 }
