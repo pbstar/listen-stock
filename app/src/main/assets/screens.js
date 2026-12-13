@@ -73,14 +73,21 @@ export function updateManage(s) {
         ${label(item, s.quotes[item.code])}<small>${codeText(item.code)}</small></span>
       ${action('up', '上移', item.code, i === 0 ? 'disabled' : '')}
       ${action('down', '下移', item.code, i === rows.length - 1 ? 'disabled' : '')}
-      ${action('close', '移除', item.code)}</div>`).join(''));
+      ${action('close', '移除', item.code, 'aria-haspopup="dialog"')}</div>`).join(''));
 }
 
-export function confirmRemoval(s, code) {
+export function removalDialog(s, code) {
   const item = s.book.stocks.find(stock => stock.code === code);
-  return header('移除自选') + `<section class="panel">
-    <h2>移除${label(item, s.quotes[code])}？</h2>
-    <p>该标的的价格闹钟会一并删除，历史消息保留。</p>
-    <div class="line"><button data-act="back">取消</button>
-      <button class="danger" data-act="remove" data-code="${code}">确认移除</button></div></section>`;
+  const dialog = document.createElement('dialog');
+  dialog.id = 'removal';
+  dialog.setAttribute('aria-labelledby', 'removalTitle');
+  dialog.setAttribute('aria-describedby', 'removalNote');
+  dialog.innerHTML = `<form method="dialog">
+    <h2 id="removalTitle">移除自选？</h2>
+    <p id="removalNote"><strong>${label(item, s.quotes[code])}（${codeText(code)}）</strong>
+      该标的的价格闹钟会一并删除，历史消息保留。</p>
+    <div class="line"><button autofocus>取消</button>
+      <button class="danger" value="remove">确认移除</button></div>
+  </form>`;
+  return dialog;
 }

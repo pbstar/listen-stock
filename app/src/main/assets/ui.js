@@ -68,6 +68,12 @@ export const action = (key, title, code = '', extra = '') =>
 export const header = (title, right = '') =>
   `<header>${action('back', '返回')}<h1>${title}</h1>${right}</header>`;
 
+/** @param {HTMLDialogElement} dialog */
+export function openDialog(dialog) {
+  dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
+  dialog.showModal();
+}
+
 let timer;
 export function toast(text) {
   const node = el('toast');

@@ -1,4 +1,4 @@
-import {action, codeText, decimals, el, esc, field, header, icon, label, price, toast, updateHtml} from './ui.js';
+import {action, codeText, decimals, el, esc, field, header, icon, label, openDialog, price, toast, updateHtml} from './ui.js';
 
 const groups = {indices: '大盘', sectors: '板块', mine: '自选'};
 const directions = [{value: 'above', title: '涨至'}, {value: 'below', title: '跌至'}];
@@ -77,8 +77,7 @@ export function openPicker(s, id) {
       <button type="button" data-act="back" aria-label="关闭">${icon('close')}</button></div>
     <div class="choices">${items.map(item => choiceRow(item, trigger.value)).join('')}</div>
   </div>`;
-  dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
-  dialog.showModal();
+  openDialog(dialog);
   dialog.querySelector('[aria-pressed="true"]')?.scrollIntoView({block: 'nearest'});
 }
 

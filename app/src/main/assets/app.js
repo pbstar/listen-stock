@@ -1,12 +1,12 @@
 import {port} from './port.js';
-import {el, field, toast} from './ui.js';
+import {el, field, openDialog, toast} from './ui.js';
 import {home, updateHome} from './home.js';
 import {openGlobal} from './global.js';
 import {detail, openDetail} from './detail.js';
 import {addAlarm, chooseSetting, openPicker, settings, syncSettings, updateAlarms} from './settings.js';
-import {confirmRemoval, manage, messages, results, search, updateManage, updateMessages} from './screens.js';
+import {manage, messages, removalDialog, results, search, updateManage, updateMessages} from './screens.js';
 
-const page = el('page');
+const page = /** @type {HTMLElement} */ (el('page'));
 const view = {
   tab: 'mine',
   mine: localStorage.getItem('mine') || '',
@@ -17,6 +17,7 @@ const offsets = {mine: 0, sectors: 0, global: 0};
 let state, screen = 'home', code = '', controller, matches, searchId = 0;
 let touchedRow, swipeStart;
 const stocks = () => state.book.stocks;
+const activeDialog = () => page.querySelector('dialog[open]');
 const screens = {
   home: () => home(view),
   settings: () => settings(state),
@@ -24,8 +25,12 @@ const screens = {
   manage,
   add: search,
   detail: () => detail(code),
-  close: () => confirmRemoval(state, code),
 };
+
+function syncNavigation() {
+  const needsUs = screen === 'home' ? view.tab === 'sectors' : !!controller?.sector;
+  port.screen(stack.length > 0 || !!activeDialog(), needsUs);
+}
 
 function render() {
   controller?.close();
@@ -45,13 +50,8 @@ function render() {
     updateAlarms(state);
   }
   if (screen === 'manage') updateManage(state);
-  let needsUs = screen === 'home' && view.tab === 'sectors';
-  if (screen === 'detail') {
-    controller = openDetail(code, state);
-    needsUs = !!controller.sector;
-  }
-  // 首屏加载和切换首页 Tab 都会走 render，但不会走 show。
-  port.screen(screen, needsUs);
+  if (screen === 'detail') controller = openDetail(code, state);
+  syncNavigation();
   if (screen === 'add') {
     matches = [];
     field('keyword').focus();
@@ -75,7 +75,7 @@ function go(next, symbol) {
 }
 
 function back() {
-  const dialog = document.querySelector('dialog[open]');
+  const dialog = activeDialog();
   if (dialog instanceof HTMLDialogElement) return dialog.close();
   if (stack.length) show(...stack.pop());
 }
@@ -140,9 +140,16 @@ async function join(symbol) {
   if (screen === 'add') el('results').innerHTML = results(matches, stocks());
 }
 
-async function remove(symbol) {
-  if (!await change('stocks', stocks().filter(item => item.code !== symbol))) return;
-  if (screen === 'close') back();
+function confirmRemoval(symbol) {
+  const dialog = removalDialog(state, symbol);
+  page.append(dialog);
+  dialog.onclose = () => {
+    dialog.remove();
+    syncNavigation();
+    if (dialog.returnValue === 'remove') change('stocks', stocks().filter(item => item.code !== symbol));
+  };
+  openDialog(dialog);
+  syncNavigation();
 }
 
 function move(symbol, delta) {
@@ -162,7 +169,7 @@ function sort(key) {
 }
 
 const actions = {
-  back, sort, join, remove, voice: toggleVoice,
+  back, sort, join, close: confirmRemoval, voice: toggleVoice,
   pick: id => openPicker(state, id),
   choose: value => chooseSetting(state, value, change),
   cancel: id => change('cancel', id),
@@ -185,9 +192,9 @@ page.addEventListener('click', event => {
   const button = event.target.closest('button[data-act]');
   if (!(button instanceof HTMLButtonElement) || button.matches(':disabled')) return;
   const row = button.closest('.watch');
-  if (row?.scrollLeft && button.matches('.columns')) {
+  if (row?.scrollLeft) {
     row.scrollLeft = 0;
-    return;
+    if (button.matches('.columns')) return;
   }
   const {act, code: symbol} = button.dataset;
   if (actions[act]) actions[act](symbol);
@@ -218,8 +225,8 @@ async function lookup() {
 }
 
 page.addEventListener('submit', event => {
+  if (!(event.target instanceof HTMLFormElement) || event.target.method === 'dialog') return;
   event.preventDefault();
-  if (!(event.target instanceof HTMLFormElement)) return;
   const id = event.target.id;
   if (id === 'search') lookup();
   if (id === 'alarmForm') addAlarm(state, change);

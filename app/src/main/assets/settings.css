@@ -57,23 +57,7 @@
 #alarmStock { width: 100%; min-height: 60px; }
 #direction { min-width: 82px; }
 
-#settingsPicker {
-  position: fixed;
-  inset: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  max-height: none;
-  background: transparent;
-  color: inherit;
-  overflow: hidden;
-  overscroll-behavior: none;
-}
-#settingsPicker[open] { display: flex; align-items: flex-end; justify-content: center; }
-#settingsPicker::backdrop { background: #25244252; }
+#settingsPicker[open] { align-items: flex-end; }
 .sheet {
   display: flex;
   flex-direction: column;

@@ -51,7 +51,7 @@ function createRow(code, mine) {
   const row = document.createElement('div');
   row.className = 'watch';
   row.dataset.code = code;
-  row.innerHTML = `<button class="delete" data-act="close" data-code="${code}">删除</button>`;
+  row.innerHTML = `<button class="delete" data-act="close" data-code="${code}" aria-haspopup="dialog">删除</button>`;
   row.prepend(button);
   return row;
 }

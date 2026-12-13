@@ -33,7 +33,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
     private final ExecutorService io = Executors.newFixedThreadPool(3);
     private WebView page;
     private MarketEngine engine;
-    private boolean inner;
+    private boolean handlesBack;
     private boolean ready;
     private boolean backgroundFailed;
     private boolean resumed;
@@ -124,9 +124,9 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
             });
         }
 
-        @JavascriptInterface public void screen(String name, boolean showUs) {
+        @JavascriptInterface public void screen(boolean handleBack, boolean showUs) {
             runOnUiThread(() -> {
-                setInner(!"home".equals(name));
+                setHandlesBack(handleBack);
                 if (needsUs == showUs) return;
                 needsUs = showUs;
                 if (resumed) engine.updateUsPolling();
@@ -196,12 +196,12 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         openMessages();
     }
 
-    private void setInner(boolean enabled) {
-        if (inner == enabled) return;
-        inner = enabled;
+    private void setHandlesBack(boolean enabled) {
+        if (handlesBack == enabled) return;
+        handlesBack = enabled;
         if (Build.VERSION.SDK_INT < 33) return;
         if (back == null) back = this::backInPage;
-        if (inner) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+        if (enabled) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT, back);
         else getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(back);
     }
@@ -210,10 +210,10 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         emit("window.portBack()");
     }
 
-    // 部分系统仍会分发旧版返回事件，子页都应先交给页面栈。
+    // 部分系统仍会分发旧版返回事件，弹窗和子页都交给页面处理。
     @SuppressLint("GestureBackNavigation")
     @Override public void onBackPressed() {
-        if (inner) backInPage();
+        if (handlesBack) backInPage();
         else super.onBackPressed();
     }
 
