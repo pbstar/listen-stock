@@ -16,9 +16,8 @@ function previousChange(code, date) {
   return entry.request;
 }
 
-function group(title, items, s, commodity = false) {
-  const header = `<div class="columns titles"><strong>${title}</strong><span>现价</span><span>涨跌幅</span></div>`;
-  return header + items.map(({code, name}) => {
+function rows(items, s, commodity) {
+  return items.map(({code, name}) => {
     const q = s.world[code], saved = previous.get(code);
     const value = saved?.date === s.globalDate ? saved?.value : null;
     const note = commodity ? `<small>昨 ${pct(value)}</small>` : '';
@@ -29,20 +28,25 @@ function group(title, items, s, commodity = false) {
   }).join('');
 }
 
-export function openGlobal(state) {
-  const list = el('rows'), {indices, commodities} = state.catalog.global;
-  let visible = true, loading = false, version = 0;
-  function draw() {
-    updateHtml(list, group('全球股指', indices, state) + group('商品', commodities, state, true));
+function selectGroup(key) {
+  for (const button of document.querySelectorAll('.global-switch button')) {
+    button.setAttribute('aria-pressed', String(button.getAttribute('data-code') === key));
   }
+}
+
+export function openGlobal(state, key) {
+  selectGroup(key);
+  const list = el('rows'), items = state.catalog.global[key], commodity = key === 'commodities';
+  const draw = () => updateHtml(list, rows(items, state, commodity));
+  let visible = true, loading = false, version = 0;
   async function update(next) {
     state = next;
     draw();
-    if (loading || !visible || !state.globalDate || version === state.globalVersion) return;
+    if (!commodity || loading || !visible || !state.globalDate || version === state.globalVersion) return;
     version = state.globalVersion;
     loading = true;
     const date = state.globalDate;
-    for (const {code} of commodities) {
+    for (const {code} of items) {
       const saved = previous.get(code);
       if (!state.world[code] || (saved?.date === date && saved.value != null)) continue;
       await previousChange(code, date);

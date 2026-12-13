@@ -9,6 +9,7 @@ import {manage, messages, removalDialog, results, search, updateManage, updateMe
 const page = /** @type {HTMLElement} */ (el('page'));
 const view = {
   tab: 'mine',
+  global: 'indices',
   mine: localStorage.getItem('mine') || '',
   sectors: localStorage.getItem('sectors') ?? 'cn',
 };
@@ -42,7 +43,7 @@ function render() {
   page.innerHTML = screens[screen]();
   if (screen === 'home') {
     updateHome(state, view);
-    if (view.tab === 'global') controller = openGlobal(state);
+    if (view.tab === 'global') controller = openGlobal(state, view.global);
     el('rows').scrollTop = offsets[view.tab];
   }
   if (screen === 'settings') {
@@ -184,6 +185,13 @@ const actions = {
     if (key === view.tab) return;
     view.tab = key;
     render();
+  },
+  group: key => {
+    if (key === view.global) return;
+    view.global = key;
+    controller.close();
+    controller = openGlobal(state, key);
+    el('rows').scrollTop = 0;
   },
   refresh: () => { port.refresh(); controller?.refresh?.(); toast('正在更新行情'); },
 };

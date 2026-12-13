@@ -80,9 +80,9 @@ main[data-screen="home"] {
   overflow-anchor: none;
 }
 nav { padding: 4px calc(var(--inset) - 10px) 0; gap: 0; justify-content: flex-start; }
-nav button[aria-pressed] { font-size: 17px; font-weight: 600; color: var(--muted); }
-nav button[aria-pressed=true] { color: var(--ink); }
-nav button[aria-pressed=true]::after {
+nav > button[aria-pressed] { font-size: 17px; font-weight: 600; color: var(--muted); }
+nav > button[aria-pressed=true] { color: var(--ink); }
+nav > button[aria-pressed=true]::after {
   content: "";
   position: absolute;
   bottom: 2px;
@@ -92,10 +92,31 @@ nav button[aria-pressed=true]::after {
   background: var(--accent);
   border-radius: 3px;
 }
-nav button[data-act=manage], #usStatus { margin-left: auto; }
+nav button[data-act=manage], #usStatus, .global-switch { margin-left: auto; }
 nav button[data-act=add] { color: var(--accent); }
 #usStatus b { font-weight: 500; }
 #usStatus { flex-wrap: wrap; justify-content: flex-end; gap: 0 4px; padding-right: 10px; }
+.global-switch {
+  display: flex;
+  padding: 3px;
+  margin-right: 6px;
+  border-radius: 12px;
+  background: var(--page);
+}
+.global-switch button {
+  min-height: 34px;
+  padding: 0 8px;
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: var(--label);
+  white-space: nowrap;
+}
+.global-switch button[aria-pressed=true] {
+  color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 1px 4px #38307318;
+  font-weight: 600;
+}
 
 /* 表头与每一行共用列宽，封单金额始终在涨跌幅下方对齐。 */
 .columns {
@@ -140,11 +161,10 @@ nav button[data-act=add] { color: var(--accent); }
 }
 .change small { margin-top: 2px; line-height: 16px; white-space: nowrap; }
 .lock-amount { font-weight: 500; }
-[data-tab=global] .world + .titles { border-top: 1px solid var(--edge); margin-top: 6px; }
-[data-tab=global] .titles strong { color: var(--ink); font-size: 14px; }
 
 @media (max-width: 370px) {
-  nav button[aria-pressed] { padding-inline: 6px; }
+  nav > button[aria-pressed] { padding-inline: 6px; }
+  .global-switch button { padding-inline: 6px; }
   .columns { gap: 4px; }
   .quote { font-size: 15px; }
 }
@@ -159,13 +179,12 @@ nav button[data-act=add] { color: var(--accent); }
   .index { padding: 0; }
   .index strong { margin: 0; }
   nav { padding-top: 0; }
-  nav button[aria-pressed] { min-height: 44px; }
 }
 @media (max-height: 420px) and (min-width: 600px) {
   main[data-screen="home"] { flex-direction: row; gap: 12px; padding-top: 6px; --inset: 12px; }
   #overview { flex: 0 0 44%; }
-  .brand h1, nav button[aria-pressed] { font-size: 16px; }
-  nav button[aria-pressed] { padding-inline: 6px; }
+  .brand h1, nav > button[aria-pressed] { font-size: 16px; }
+  nav > button[aria-pressed] { padding-inline: 6px; }
   .indices { grid-template-columns: repeat(3, 1fr); }
   .index strong { font-size: 14px; }
 }

@@ -103,6 +103,9 @@ function usStatus(s) {
 }
 
 function listHeader(s, view) {
+  if (view.tab === 'global') {
+    return '<div class="columns titles"><span>名称</span><span>现价</span><span>涨跌幅</span></div>';
+  }
   if (view.tab === 'mine') {
     if (!s.book.stocks.length) return '';
     return `<div class="columns titles"><span>名称 / 代码</span><span>现价</span>
@@ -115,7 +118,10 @@ function listHeader(s, view) {
 function tools(tab) {
   if (tab === 'mine') return action('manage', '管理与排序') + action('add', '加入自选');
   if (tab === 'sectors') return '<span id="usStatus"></span>';
-  return '';
+  return `<div class="global-switch" role="group" aria-label="全球行情分类">
+    <button data-act="group" data-code="indices">全球股指</button>
+    <button data-act="group" data-code="commodities">大宗商品</button>
+  </div>`;
 }
 
 export function home({tab}) {
@@ -134,8 +140,8 @@ export function home({tab}) {
 export function updateHome(s, view) {
   updateHtml(el('masthead'), masthead(s));
   updateHtml(el('market'), market(s));
-  if (view.tab === 'global') return;
   updateHtml(el('listHeader'), listHeader(s, view));
+  if (view.tab === 'global') return;
   if (view.tab === 'sectors') updateHtml(el('usStatus'), usStatus(s));
   updateRows(el('rows'), s, view);
 }
