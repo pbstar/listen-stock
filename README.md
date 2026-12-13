@@ -46,7 +46,7 @@ Android 9 及以上的轻量行情应用。原生层负责行情、监控、消�
 
 ## 构建与检查
 
-使用 Android Studio 或 JDK 17 及以上、Android SDK Platform 36、Build Tools 36.0.0，设置 `ANDROID_HOME` 后执行下列命令。
+使用 Android Studio 或 JDK 17 及以上、Android SDK Platform 37、Build Tools 36.0.0，设置 `ANDROID_HOME` 后执行下列命令。
 
 ```sh
 ./gradlew :app:assembleDebug :app:lintDebug
