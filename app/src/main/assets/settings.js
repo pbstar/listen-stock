@@ -86,7 +86,7 @@ export function chooseAlarm(s, value) {
 function alarmList(s) {
   if (!s.book.alarms.length) return '';
   const stocks = new Map(s.book.stocks.map(item => [item.code, item]));
-  return s.book.alarms.map(a => {
+  return '<h3>已添加的价格闹钟</h3>' + s.book.alarms.map(a => {
     const name = label(stocks.get(a.code), s.quotes[a.code]);
     const target = (a.above ? '涨至 ' : '跌至 ') + price(a.code, a.target);
     return `<div class="line result"><span>${name}<small>${codeText(a.code)}</small></span>

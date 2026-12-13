@@ -37,7 +37,13 @@
 .alarms fieldset .line + .line { margin-top: 8px; }
 .alarms fieldset:disabled { opacity: .65; }
 .alarms fieldset:disabled button { opacity: 1; }
-.alarms .result:first-child { border-top: 1px solid var(--edge); }
+#alarms:not(:empty) {
+  padding: 10px 12px 0;
+  margin-bottom: 10px;
+  background: var(--page);
+  border-radius: 12px;
+}
+#alarms h3 { margin: 0; color: var(--muted); font-size: var(--label); font-weight: 500; }
 .alarms .result b { font-weight: 500; }
 .picker { text-align: left; }
 .picker:active { background: var(--tint); }
