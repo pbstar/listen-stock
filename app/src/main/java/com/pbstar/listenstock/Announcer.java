@@ -5,30 +5,44 @@ import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.Deque;
+import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events {
+    private static final int TOP_MOVES = 3;
     private final AudioManager audio;
     private final SpeechOutput speech;
     private final Runnable update;
-    private final Deque<Line> alerts = new ArrayDeque<>();
-    private final Deque<Line> reports = new ArrayDeque<>();
-    private Line playing;
+    private final Deque<Line> queue = new ArrayDeque<>();
+    private List<Line> playing = Collections.emptyList();
+    private int round;
     private boolean initialized;
     String status = "";
 
     private static final class Line {
         final JSONObject message, item;
+        final int round;
+        final double move;
 
-        Line(JSONObject message, JSONObject item) {
+        Line(JSONObject message, JSONObject item, int round) {
             this.message = message;
             this.item = item;
+            this.round = round;
+            move = message.optDouble("move", 0);
         }
 
         boolean allowed(WatchBook book) {
             return book.allows(message, item.optString("code"));
+        }
+
+        boolean sameMove(Line other) {
+            return round == other.round && move * other.move > 0
+                    && message.optString("group").equals(other.message.optString("group"));
         }
     }
 
@@ -41,26 +55,23 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
 
     void accept(JSONArray messages) {
         if (!status.isEmpty()) return;
+        round++;
         for (int i = 0; i < messages.length(); i++) {
             JSONObject message = messages.optJSONObject(i);
             JSONArray items = message.optJSONArray("items");
             if (items == null) {
-                alerts.add(new Line(message, message));
-                continue;
+                queue.addLast(new Line(message, message, round));
+            } else {
+                for (int j = 0; j < items.length(); j++) queue.addLast(new Line(message, items.optJSONObject(j), round));
             }
-            // 新一期到达时，上一期没读完的行情已经过时。
-            String group = message.optString("group");
-            reports.removeIf(line -> group.equals(line.message.optString("group")));
-            for (int j = 0; j < items.length(); j++) reports.add(new Line(message, items.optJSONObject(j)));
         }
         next();
     }
 
     // 关闭某一类监控时，只撤掉这一类待播和正在播报的提醒。
     void retain(WatchBook book) {
-        alerts.removeIf(line -> !line.allowed(book));
-        reports.removeIf(line -> !line.allowed(book));
-        if (playing != null && !playing.allowed(book)) {
+        queue.removeIf(line -> !line.allowed(book));
+        if (playing.stream().anyMatch(line -> !line.allowed(book))) {
             stopCurrent();
             next();
         }
@@ -72,26 +83,56 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
     }
 
     private void next() {
-        if (!initialized || playing != null) return;
-        // 逐只播报，价格闹钟和异动提醒可在两只之间优先插入。
-        playing = alerts.isEmpty() ? reports.poll() : alerts.remove();
-        if (playing != null) speech.speak(playing.item.optString("name") + "，" + playing.item.optString("body"));
+        if (!initialized || !playing.isEmpty() || queue.isEmpty()) return;
+        playing = take(queue.removeFirst());
+        speech.speak(text(playing));
+    }
+
+    // 等到出队再合并，关闭监控或移除自选后，数量和排名仍与待播标的一致。
+    private List<Line> take(Line first) {
+        if (first.move == 0) return Collections.singletonList(first);
+        List<Line> group = new ArrayList<>();
+        group.add(first);
+        for (Line line : queue) {
+            if (line.round != first.round) break;
+            if (first.sameMove(line)) group.add(line);
+        }
+        if (group.size() < TOP_MOVES) return Collections.singletonList(first);
+        queue.removeIf(first::sameMove);
+        group.sort(Comparator.comparingDouble(line -> -Math.abs(line.move)));
+        return group;
+    }
+
+    private String text(List<Line> lines) {
+        Line first = lines.get(0);
+        if (lines.size() == 1) return first.item.optString("name") + "，" + first.item.optString("body");
+        String group = first.message.optString("group");
+        String unit = "indices".equals(group) ? "个大盘指数" : "sectors".equals(group) ? "个板块" : "只自选标的";
+        String direction = first.move > 0 ? "上涨" : "下跌";
+        StringBuilder text = new StringBuilder().append(lines.size()).append(unit)
+                .append("快速").append(direction).append("，其中");
+        for (int i = 0; i < TOP_MOVES; i++) {
+            Line line = lines.get(i);
+            if (i > 0) text.append("，");
+            text.append(line.item.optString("name")).append("，")
+                    .append(RapidMoves.describe(line.message.optInt("seconds"), line.move));
+        }
+        return text.toString();
     }
 
     @Override public void result(boolean success) {
-        playing = null;
+        playing = Collections.emptyList();
         if (success) next();
         else interrupted("播报暂停，请检查中文语音引擎或音频占用");
     }
 
     private void stopCurrent() {
-        playing = null;
+        playing = Collections.emptyList();
         speech.stop();
     }
 
     @Override public void interrupted(String reason) {
-        alerts.clear();
-        reports.clear();
+        queue.clear();
         stopCurrent();
         status = reason + "，重新开启语音可恢复";
         update.run();
@@ -110,9 +151,8 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
     }
 
     void close() {
-        alerts.clear();
-        reports.clear();
-        playing = null;
+        queue.clear();
+        playing = Collections.emptyList();
         audio.unregisterAudioDeviceCallback(this);
         speech.close();
     }
