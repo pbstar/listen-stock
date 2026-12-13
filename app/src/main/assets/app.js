@@ -185,7 +185,6 @@ const actions = {
     view.tab = key;
     render();
   },
-  sessions: () => toast(`A股更新 ${state.cnTime || '—'} · 美股更新 ${state.usTime || '—'}`),
   refresh: () => { port.refresh(); controller?.refresh?.(); toast('正在更新行情'); },
 };
 

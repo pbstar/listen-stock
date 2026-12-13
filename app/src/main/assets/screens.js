@@ -2,11 +2,15 @@ import {action, codeText, el, esc, header, icon, label, updateHtml} from './ui.j
 import {port} from './port.js';
 
 const alerts = {rapid: '快速涨跌', alarm: '价格闹钟', large: '大单监控', lock: '封单监控'};
+const messageTime = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit',
+});
 
 function message(m, fresh) {
   const title = m.type === 'timed' ? m.name : alerts[m.type];
   const stamp = `<span class="line"><small class="${fresh ? 'new' : ''}">${esc(title)}</small>
-    <small>${new Date(m.time).toLocaleString('zh-CN', {hour12: false})}</small></span>`;
+    <small>${messageTime.format(m.time)}</small></span>`;
   if (m.type === 'timed') {
     return `<div class="message report">${stamp}${m.items.map(item =>
       `<button data-act="detail" data-code="${item.code}">

@@ -1,4 +1,4 @@
-import {fixed, formatMoney, pct, price, tone} from './ui.js';
+import {fixed, formatMoney, pct, pctTone, price, tone} from './ui.js';
 
 const slots = Array.from({length: 242}, (_, i) => {
   const m = i < 121 ? 570 + i : 780 + i - 121;
@@ -149,7 +149,7 @@ function readout(node, data, code, close) {
     time.textContent = slots[i].slice(0, 2) + ':' + slots[i].slice(2);
     current.textContent = price(code, point?.price);
     change.textContent = pct(move);
-    change.className = tone(move);
+    change.className = pctTone(move);
     average.textContent = point?.average ? '均' + price(code, point.average) : '';
     money.textContent = point ? '额' + formatMoney(point.minuteAmount) : '';
     const value = point?.ratio == null ? '—' : fixed(point.ratio) + '×';

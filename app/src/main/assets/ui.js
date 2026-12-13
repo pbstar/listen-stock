@@ -13,7 +13,17 @@ export const esc = value => String(value ?? '').replace(/&/g, '&amp;')
   .replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 export const tone = n => n > 0 ? 'rise' : n < 0 ? 'fall' : 'flat';
 export const fixed = (v, digits = 2) => Number.isFinite(v) ? v.toFixed(digits) : '—';
-export const pct = n => Number.isFinite(n) ? `${n > 0 ? '+' : ''}${fixed(n)}%` : '—';
+const roundedPct = n => Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
+export const pctTone = n => tone(roundedPct(n));
+export function pct(n) {
+  const value = roundedPct(n);
+  return value == null ? '—' : `${value > 0 ? '+' : ''}${fixed(value)}%`;
+}
+
+export function changeCell(value, note = '') {
+  return `<span class="change"><b class="chip ${pctTone(value)}">${pct(value)}</b>${note}</span>`;
+}
+
 export const decimals = code => /^(sh5|sz1)/.test(code) ? 3 : 2;
 export const price = (code, v) => v > 0 ? fixed(v, decimals(code)) : '—';
 export const label = (stock, q) => esc(q?.name || stock.name || stock.code);

@@ -1,5 +1,5 @@
 import {port} from './port.js';
-import {el, esc, fixed, pct, tone, updateHtml} from './ui.js';
+import {changeCell, el, esc, fixed, pct, pctTone, updateHtml} from './ui.js';
 
 // 商品日线按北京时间自然日缓存，切回页面时复用尚未完成的请求。
 const previous = new Map();
@@ -24,8 +24,8 @@ function group(title, items, s, commodity = false) {
     const note = commodity ? `<small>昨 ${pct(value)}</small>` : '';
     return `<div class="columns world">
       <span class="name">${esc(name)}</span>
-      <span class="quote ${tone(q?.pct)}">${fixed(q?.price)}</span>
-      <span><b class="${tone(q?.pct)}">${pct(q?.pct)}</b>${note}</span></div>`;
+      <span class="quote ${pctTone(q?.pct)}">${fixed(q?.price)}</span>
+      ${changeCell(q?.pct, note)}</div>`;
   }).join('');
 }
 

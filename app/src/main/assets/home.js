@@ -1,4 +1,4 @@
-import {action, codeText, el, esc, icon, label, lockAmount, pct, price, tone, updateHtml} from './ui.js';
+import {action, changeCell, codeText, el, esc, icon, label, lockAmount, pct, pctTone, price, updateHtml} from './ui.js';
 
 function masthead(s) {
   const unread = s.book.unread;
@@ -22,9 +22,10 @@ function market(s) {
 }
 
 function index({name, code}, q) {
+  const color = pctTone(q?.pct);
   return `<button data-act="detail" data-code="${code}" class="index">
-    ${esc(name)}<strong class="${tone(q?.pct)}">${price(code, q?.price)}</strong>
-    <span class="${tone(q?.pct)}">${pct(q?.pct)}</span></button>`;
+    ${esc(name)}<strong class="${color}">${price(code, q?.price)}</strong>
+    <span class="${color}">${pct(q?.pct)}</span></button>`;
 }
 
 function sorted(items, order, value) {
@@ -58,18 +59,17 @@ function createRow(code, mine) {
 
 function watchContent(item, q) {
   const code = item.code;
-  const color = tone(q?.pct);
+  const color = pctTone(q?.pct);
   const locked = lockAmount(q);
   const note = locked ? `<small class="lock-amount ${color}">封${locked}</small>` : '';
   return `<span class="name">${label(item, q)}<small>${codeText(code)}</small></span>
     <span class="quote ${color}">${price(code, q?.price)}</span>
-    <span class="change"><b class="chip ${color}">${pct(q?.pct)}</b>${note}</span>`;
+    ${changeCell(q?.pct, note)}`;
 }
 
 function sectorContent({name, cn}, s) {
-  const change = value => `<b class="${tone(value)}">${pct(value)}</b>`;
   return `<span class="name">${esc(name)}<small>${codeText(cn)}</small></span>
-    ${change(s.quotes[cn]?.pct)}${change(s.weighted[cn])}`;
+    ${changeCell(s.quotes[cn]?.pct)}${changeCell(s.weighted[cn])}`;
 }
 
 // 两个列表均按代码复用节点，排序时抽屉跟随原标的。
@@ -97,11 +97,9 @@ function updateRows(list, s, view) {
   for (const row of existing.values()) row.remove();
 }
 
-function sessions(s) {
-  const cn = s.cnError ? '更新失败' : s.cnSession;
-  const us = s.usError ? '更新失败' : s.usSession;
-  return `<span>A股 <b class="${s.open && !s.cnError ? 'live' : ''}">${cn}</b></span>
-    <span>美股 <b class="${s.usSession !== '休市' && !s.usError ? 'live' : ''}">${us}</b></span>`;
+function usStatus(s) {
+  const live = s.usSession !== '休市' && !s.usError;
+  return `美股 <b class="${live ? 'live' : ''}">${s.usError ? '更新失败' : s.usSession}</b> ${s.usTime || '—'}`;
 }
 
 function listHeader(s, view) {
@@ -116,7 +114,7 @@ function listHeader(s, view) {
 
 function tools(tab) {
   if (tab === 'mine') return action('manage', '管理与排序') + action('add', '添加自选');
-  if (tab === 'sectors') return '<button id="sessions" data-act="sessions" title="查看行情更新时间"></button>';
+  if (tab === 'sectors') return '<span id="usStatus"></span>';
   return '';
 }
 
@@ -138,6 +136,6 @@ export function updateHome(s, view) {
   updateHtml(el('market'), market(s));
   if (view.tab === 'global') return;
   updateHtml(el('listHeader'), listHeader(s, view));
-  if (view.tab === 'sectors') updateHtml(el('sessions'), sessions(s));
+  if (view.tab === 'sectors') updateHtml(el('usStatus'), usStatus(s));
   updateRows(el('rows'), s, view);
 }

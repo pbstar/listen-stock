@@ -1,7 +1,7 @@
 import {port} from './port.js';
 import {chart, series} from './chart.js';
 import {action, codeText, el, esc, field, fixed, formatMoney, formatVolume, header, lockAmount,
-  pct, price, tone, updateHtml} from './ui.js';
+  pct, pctTone, price, updateHtml} from './ui.js';
 
 function metrics(code, q, data, live) {
   const items = [
@@ -35,9 +35,9 @@ function summary({state: s, code, sector, failed, stale, data}, q) {
   button.textContent = stock ? '已加入自选' : '加入自选';
   button.disabled = !!stock || !q.name;
   return `<div class="line"><h2>${esc(name)}</h2><small>${codeText(code)}</small></div>
-    <div class="ticker ${tone(q.pct)}"><strong>${price(code, q.price)}</strong>${pct(q.pct)}</div>
+    <div class="ticker ${pctTone(q.pct)}"><strong>${price(code, q.price)}</strong>${pct(q.pct)}</div>
     <small>${esc(q.time || data?.stamp || '暂无报价')} ${error}</small>
-    ${sector ? `<p>${esc(sector.name)} · 美股 ${s.usError ? '更新失败' : pct(s.weighted[code])}</p>` : ''}`;
+    ${sector ? `<p>${esc(sector.name)} · 美股 ${pct(s.weighted[code])}</p>` : ''}`;
 }
 
 function render(model) {
