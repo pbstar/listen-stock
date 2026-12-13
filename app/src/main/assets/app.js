@@ -3,7 +3,7 @@ import {el, field, toast} from './ui.js';
 import {home, updateHome} from './home.js';
 import {openGlobal} from './global.js';
 import {detail, openDetail} from './detail.js';
-import {addAlarm, chooseSetting, openPicker, settings, syncSettings} from './settings.js';
+import {addAlarm, chooseSetting, openPicker, settings, syncSettings, updateAlarms} from './settings.js';
 import {confirmRemoval, manage, messages, results, search, updateManage, updateMessages} from './screens.js';
 
 const page = el('page');
@@ -40,7 +40,10 @@ function render() {
     if (view.tab === 'global') controller = openGlobal(state.catalog.global);
     el('rows').scrollTop = offsets[view.tab];
   }
-  if (screen === 'settings') syncSettings(state);
+  if (screen === 'settings') {
+    syncSettings(state);
+    updateAlarms(state);
+  }
   if (screen === 'manage') updateManage(state);
   let needsUs = screen === 'home' && view.tab === 'sectors';
   if (screen === 'detail') {
@@ -105,7 +108,7 @@ function sync() {
   if (screen === 'home') return updateHome(state, view);
   if (screen === 'manage') return updateManage(state);
   if (screen === 'detail') controller.update(state);
-  if (screen === 'settings') syncSettings(state);
+  if (screen === 'settings') updateAlarms(state);
   if (screen === 'bell' && state.book.unread) updateMessages();
 }
 
@@ -116,6 +119,7 @@ function saveSort(key, value) {
 
 async function change(action, data) {
   const ok = await port.change(action, data);
+  if (action === 'monitor' && screen === 'settings') syncSettings(state);
   if (!ok) toast('保存失败，请检查配置后重试');
   return !!ok;
 }
@@ -190,12 +194,11 @@ page.addEventListener('click', event => {
   else go(act, symbol);
 });
 
-page.addEventListener('change', async event => {
+page.addEventListener('change', event => {
   const input = event.target;
   if (!(input instanceof HTMLInputElement)) return;
   const {group, option} = input.dataset;
-  if (!group) return;
-  if (!await change('monitor', {group, option, value: input.checked}) && input.isConnected) syncSettings(state);
+  if (group) change('monitor', {group, option, value: input.checked});
 });
 
 async function lookup() {

@@ -119,24 +119,26 @@ function updatePrice(s) {
   el('current').textContent = '现价 ' + price(code, s.quotes[code]?.price);
 }
 
-// 行情和后台触发的闹钟只更新读数、列表，不覆盖正在编辑的目标价。
 export function syncSettings(s) {
   const prefs = s.book.monitor;
-  for (const key of Object.keys(groups)) {
-    el(key + 'Options').toggleAttribute('disabled', !prefs[key].enabled);
-    el(key + 'Interval').hidden = !prefs[key].timed;
+  for (const [key, rule] of Object.entries(prefs)) {
+    el(key + 'Options').toggleAttribute('disabled', !rule.enabled);
+    el(key + 'Interval').hidden = !rule.timed;
     const trigger = field(key);
-    trigger.value = String(prefs[key].interval);
-    trigger.querySelector('b').textContent = trigger.value + ' 分钟';
+    trigger.value = String(rule.interval);
+    trigger.querySelector('b').textContent = rule.interval + ' 分钟';
   }
   for (const input of document.querySelectorAll('input')) {
     const {group, option} = input.dataset;
     if (group) input.checked = prefs[group][option];
   }
-  const active = prefs.mine.enabled && prefs.mine.alarm;
-  el('alarmFields')?.toggleAttribute('disabled', !active);
+  el('alarmFields')?.toggleAttribute('disabled', !prefs.mine.enabled || !prefs.mine.alarm);
+}
+
+export function updateAlarms(s) {
+  const {enabled, alarm} = s.book.monitor.mine;
   const count = s.book.alarms.length;
-  el('alarmStatus').textContent = active ? `${count} 个待触发 · 到价提醒一次` :
+  el('alarmStatus').textContent = enabled && alarm ? `${count} 个待触发 · 到价提醒一次` :
     count ? `已暂停 · 保留 ${count} 个闹钟` : '开启后可添加到价提醒';
   updateHtml(el('alarms'), alarmList(s));
   updatePrice(s);
