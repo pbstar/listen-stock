@@ -99,7 +99,7 @@ function updateRows(list, s, view) {
 
 function usStatus(s) {
   const live = s.usSession !== '休市' && !s.usError;
-  return `美股 <b class="${live ? 'live' : ''}">${s.usError ? '更新失败' : s.usSession}</b> ${s.usTime || '—'}`;
+  return `美股 <b class="${live ? 'live' : ''}">${s.usError ? '更新失败' : s.usSession}</b>`;
 }
 
 function listHeader(s, view) {

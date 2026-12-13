@@ -220,9 +220,8 @@ final class MarketEngine {
         Set<String> group = us ? feed.usCodes("sectors") : feed.indices.keySet();
         if (!requested.containsAll(group)) return;
         boolean ok = us ? rows.length() > 0 : group.stream().anyMatch(rows::has);
-        String prefix = us ? "us" : "cn";
-        state.put(prefix + "Error", !ok);
-        if (ok) state.put(prefix + "Time", end.clock);
+        state.put(us ? "usError" : "cnError", !ok);
+        if (!us && ok) state.put("cnTime", end.clock);
     }
 
     private void process(JSONObject quotes, MarketTime now, Set<String> requested) throws JSONException {
