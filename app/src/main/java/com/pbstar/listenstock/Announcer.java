@@ -42,8 +42,15 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
             return book.allows(message, item.optString("code"));
         }
 
+        boolean supersededBy(Line other) {
+            String type = message.optString("type");
+            if (!type.equals(other.message.optString("type"))) return false;
+            if (!item.optString("code").equals(other.item.optString("code"))) return false;
+            return "large".equals(type) || "lock".equals(type) || sameMove(other);
+        }
+
         boolean sameMove(Line other) {
-            return round == other.round && move * other.move > 0
+            return move * other.move > 0
                     && message.optString("group").equals(other.message.optString("group"));
         }
     }
@@ -60,14 +67,26 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
         round++;
         for (int i = 0; i < messages.length(); i++) {
             JSONObject message = messages.optJSONObject(i);
-            JSONArray items = message.optJSONArray("items");
-            if (items == null) {
-                queue.addLast(new Line(message, message, round));
-            } else {
-                for (int j = 0; j < items.length(); j++) queue.addLast(new Line(message, items.optJSONObject(j), round));
-            }
+            if (message.has("items")) enqueueReport(message);
+            else enqueueAlert(message);
         }
         next();
+    }
+
+    private void enqueueAlert(JSONObject message) {
+        Line latest = new Line(message, message, round);
+        queue.removeIf(line -> line.supersededBy(latest));
+        queue.addLast(latest);
+    }
+
+    private void enqueueReport(JSONObject message) {
+        // 每期排名和标的都可能变化，整组替换尚未播出的旧快照。
+        String group = message.optString("group");
+        queue.removeIf(line -> line.message.has("items") && group.equals(line.message.optString("group")));
+        JSONArray items = message.optJSONArray("items");
+        for (int i = 0; i < items.length(); i++) {
+            queue.addLast(new Line(message, items.optJSONObject(i), round));
+        }
     }
 
     // 关闭某一类监控时，只撤掉这一类待播和正在播报的提醒。
@@ -96,10 +115,9 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
         List<Line> group = new ArrayList<>();
         group.add(first);
         for (Line line : queue) {
-            if (line.round != first.round) break;
             if (first.sameMove(line)) group.add(line);
         }
-        if (group.size() < TOP_MOVES) return Collections.singletonList(first);
+        if (group.size() == 1) return group;
         queue.removeIf(first::sameMove);
         group.sort(Comparator.comparingDouble(line -> -Math.abs(line.move)));
         return group;
@@ -113,7 +131,7 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
         String unit = "indices".equals(group) ? "个大盘指数" : "sectors".equals(group) ? "个板块" : "只自选标的";
         StringBuilder text = new StringBuilder().append(lines.size()).append(unit)
                 .append(AlertText.direction(first.move)).append("，其中");
-        for (int i = 0; i < TOP_MOVES; i++) {
+        for (int i = 0; i < Math.min(lines.size(), TOP_MOVES); i++) {
             Line line = lines.get(i);
             if (i > 0) text.append("，");
             text.append(line.item.optString("name")).append(AlertText.daily(line.message.optDouble("pct")));
