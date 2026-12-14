@@ -7,8 +7,11 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ServiceInfo;
 import android.graphics.drawable.Icon;
+import android.os.Build;
 import android.os.IBinder;
+import android.util.Log;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -17,6 +20,7 @@ public final class ListenService extends Service {
     private static final String CHANNEL = "background";
     private static final String ALERTS = "alerts";
     private MarketEngine engine;
+    private boolean playing;
 
     @Override public void onCreate() {
         super.onCreate();
@@ -31,9 +35,29 @@ public final class ListenService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        startForeground(1, notification());
+        foreground(playing);
         engine.background(this);
         return START_NOT_STICKY;
+    }
+
+    void playback(boolean active) {
+        if (playing == active) return;
+        try {
+            foreground(active);
+            playing = active;
+        } catch (IllegalStateException | SecurityException error) {
+            Log.w("ListenStock", "系统限制前台服务类型切换", error);
+        }
+    }
+
+    private void foreground(boolean active) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            startForeground(1, notification());
+            return;
+        }
+        int types = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC;
+        if (active) types |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
+        startForeground(1, notification(), types);
     }
 
     private static PendingIntent open(Context context, boolean messages) {
@@ -50,7 +74,7 @@ public final class ListenService extends Service {
         return new Notification.Builder(this, CHANNEL)
                 .setContentTitle("摸鱼听盘").setContentText("交易时段监控已开启的分组")
                 .setSmallIcon(R.drawable.quote_mark).setContentIntent(open(this, false))
-                .setOngoing(true).setShowWhen(false).setCategory(Notification.CATEGORY_SERVICE)
+                .setOnlyAlertOnce(true).setOngoing(true).setShowWhen(false).setCategory(Notification.CATEGORY_SERVICE)
                 .addAction(new Notification.Action.Builder(
                         Icon.createWithResource(this, R.drawable.quote_mark), "停止", stop).build())
                 .build();

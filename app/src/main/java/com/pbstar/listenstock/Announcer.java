@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
+import java.util.function.Consumer;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -23,7 +24,7 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
     private int round;
     private int lastReportRound;
     private String lastReportGroup;
-    private boolean initialized;
+    private boolean paused;
     String status = "";
 
     private static final class Line {
@@ -36,6 +37,13 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
             this.item = item;
             this.round = round;
             move = message.optDouble("move", 0);
+        }
+
+        boolean expired(long now) {
+            String type = message.optString("type");
+            if ("alarm".equals(type)) return false;
+            long lifetime = "timed".equals(type) ? 60_000L : 30_000L;
+            return now - message.optLong("time") > lifetime;
         }
 
         boolean allowed(WatchBook book) {
@@ -55,15 +63,15 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
         }
     }
 
-    Announcer(Context context, Runnable update) {
+    Announcer(Context context, Runnable update, Consumer<Boolean> playback) {
         this.update = update;
         audio = context.getSystemService(AudioManager.class);
         audio.registerAudioDeviceCallback(this, null);
-        speech = new SpeechOutput(context, this);
+        speech = new SpeechOutput(context, this, playback);
     }
 
     void accept(JSONArray messages) {
-        if (!status.isEmpty()) return;
+        if (paused) return;
         round++;
         for (int i = 0; i < messages.length(); i++) {
             JSONObject message = messages.optJSONObject(i);
@@ -94,17 +102,21 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
         queue.removeIf(line -> !line.allowed(book));
         if (playing.stream().anyMatch(line -> !line.allowed(book))) {
             stopCurrent();
-            next();
         }
-    }
-
-    @Override public void initialized() {
-        initialized = true;
         next();
     }
 
-    private void next() {
-        if (!initialized || !playing.isEmpty() || queue.isEmpty()) return;
+    @Override public void next() {
+        if (paused || !playing.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        queue.removeIf(line -> line.expired(now));
+        if (queue.isEmpty()) {
+            speech.releaseFocus();
+            setStatus("");
+            return;
+        }
+        if (!speech.prepare()) return;
+        setStatus("");
         playing = take(queue.removeFirst());
         speech.speak(text(playing));
     }
@@ -149,10 +161,29 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
         return prefix + line.item.optString("name") + line.item.optString("body");
     }
 
-    @Override public void result(boolean success) {
+    @Override public void completed() {
         playing = Collections.emptyList();
-        if (success) next();
-        else interrupted("播报暂停，请检查中文语音引擎或音频占用");
+        next();
+    }
+
+    private void setStatus(String value) {
+        if (status.equals(value)) return;
+        status = value;
+        update.run();
+    }
+
+    @Override public void retry(String reason) {
+        setStatus(reason + "，将自动重试");
+        // 中断时同标的可能已有更新，不能让旧内容覆盖新行情。
+        for (int i = playing.size() - 1; i >= 0; i--) {
+            Line line = playing.get(i);
+            if (line.message.has("items") && queue.stream().anyMatch(other ->
+                    other.round > line.round && other.message.has("items")
+                    && other.message.optString("group").equals(line.message.optString("group")))) continue;
+            if (queue.stream().noneMatch(line::supersededBy)) queue.addFirst(line);
+        }
+        playing = Collections.emptyList();
+        lastReportRound = 0;
     }
 
     private void stopCurrent() {
@@ -160,11 +191,12 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
         speech.stop();
     }
 
-    @Override public void interrupted(String reason) {
+    private void interrupted(String reason) {
+        paused = true;
         queue.clear();
         stopCurrent();
-        status = reason + "，重新开启语音可恢复";
-        update.run();
+        speech.close();
+        setStatus(reason + "，重新开启语音可恢复");
     }
 
     @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) {

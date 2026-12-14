@@ -99,7 +99,9 @@ final class MarketEngine {
             if (announcer != null) announcer.close();
             announcer = null;
         } else if (announcer == null) {
-            announcer = new Announcer(context, this::publish);
+            announcer = new Announcer(context, this::publish, active -> {
+                if (service != null) service.playback(active);
+            });
         } else {
             announcer.retain(book);
         }
