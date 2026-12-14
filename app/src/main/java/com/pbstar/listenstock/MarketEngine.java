@@ -29,6 +29,7 @@ final class MarketEngine {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService workers = Executors.newFixedThreadPool(3);
     private final WatchBook book;
+    private final ScreenOffMonitor screenOff;
     private final MarketFeed feed;
     private final Monitor monitor;
     private final Runnable tick = this::poll;
@@ -43,6 +44,7 @@ final class MarketEngine {
     MarketEngine(Context context) {
         this.context = context;
         book = new WatchBook(context);
+        screenOff = new ScreenOffMonitor(context);
         feed = new MarketFeed(context);
         monitor = new Monitor(feed, book);
         try {
@@ -55,6 +57,25 @@ final class MarketEngine {
     }
 
     boolean needsBackground() { return book.needsBackground(); }
+
+    boolean screenOffAllowed() { return screenOff.allowed(); }
+
+    boolean screenOff(boolean enabled) {
+        screenOff.setEnabled(enabled);
+        syncScreenOff(new MarketTime());
+        publish();
+        return screenOff.enabled();
+    }
+
+    private void syncScreenOff(MarketTime now) {
+        screenOff.sync(service != null && needsBackground(), now);
+    }
+
+    void resumePolling() {
+        if (service == null || !screenOff.enabled() || !needsBackground()) return;
+        main.removeCallbacks(tick);
+        poll();
+    }
 
     String previousChange(String code) throws IOException, JSONException {
         if (!code.startsWith("hf_") || !feed.global.contains(code)) return null;
@@ -82,6 +103,7 @@ final class MarketEngine {
     }
 
     private void lifecycle() {
+        syncScreenOff(new MarketTime());
         boolean run = listener != null || (service != null && needsBackground());
         if (run == started) return;
         started = run;
@@ -113,6 +135,7 @@ final class MarketEngine {
 
     private void poll() {
         MarketTime now = new MarketTime();
+        syncScreenOff(now);
         for (Market market : Market.values()) request(market, Trigger.POLL, now);
         if (!now.cnSession.equals(state.optString("cnSession")) || !now.us.equals(state.optString("usSession"))) {
             publish();
@@ -150,7 +173,10 @@ final class MarketEngine {
         Set<String> before = stocks ? book.codes() : null;
         String result = book.change(action, json);
         boolean rulesChanged = stocks || "monitor".equals(action);
-        if (rulesChanged) monitor.retain();
+        if (rulesChanged) {
+            monitor.retain();
+            syncScreenOff(new MarketTime());
+        }
         if (rulesChanged || "voice".equals(action)) syncVoice();
         if (stocks && !before.containsAll(book.codes()) && "mine".equals(view())) {
             request(Market.CHINA, Trigger.ENTER, new MarketTime());
@@ -239,6 +265,7 @@ final class MarketEngine {
         try {
             state.put("book", book.summary()).put("open", now.open).put("monitoring", needsBackground())
                     .put("cnSession", now.cnSession).put("usSession", now.us)
+                    .put("screenOff", screenOff.enabled())
                     .put("speechStatus", announcer == null ? "" : announcer.status);
             listener.changed(state.toString());
         } catch (JSONException e) {

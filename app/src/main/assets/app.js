@@ -3,7 +3,7 @@ import {el, field, openDialog, toast} from './ui.js';
 import {home, updateHome} from './home.js';
 import {openGlobal} from './global.js';
 import {detail, openDetail} from './detail.js';
-import {addAlarm, chooseSetting, openPicker, settings, syncSettings, updateAlarms} from './settings.js';
+import {addAlarm, chooseSetting, openPicker, settings, syncSettings, updateSettings} from './settings.js';
 import {manage, messages, removalDialog, results, search, updateManage, updateMessages} from './screens.js';
 
 const page = /** @type {HTMLElement} */ (el('page'));
@@ -48,7 +48,7 @@ function render() {
   }
   if (screen === 'settings') {
     syncSettings(state);
-    updateAlarms(state);
+    updateSettings(state);
   }
   if (screen === 'manage') updateManage(state);
   if (screen === 'detail') controller = openDetail(code, state);
@@ -112,7 +112,7 @@ function sync() {
   }
   if (screen === 'manage') return updateManage(state);
   if (screen === 'detail') controller.update(state);
-  if (screen === 'settings') updateAlarms(state);
+  if (screen === 'settings') updateSettings(state);
   if (screen === 'bell' && state.book.unread) updateMessages();
 }
 
@@ -220,6 +220,11 @@ page.addEventListener('click', event => {
 page.addEventListener('change', event => {
   const input = event.target;
   if (!(input instanceof HTMLInputElement)) return;
+  if (input.id === 'screenOff') {
+    const enabled = input.checked;
+    input.checked = !enabled;
+    return port.screenOff(enabled);
+  }
   const {group, option} = input.dataset;
   if (group) change('monitor', {group, option, value: input.checked});
 });

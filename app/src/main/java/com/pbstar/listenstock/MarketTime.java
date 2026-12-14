@@ -25,6 +25,16 @@ final class MarketTime {
     final String cnSession = chinaSession();
     final String us = session(cn.withZoneSameInstant(NEW_YORK));
 
+    long nextOpening() {
+        ZonedDateTime next = cn.withHour(9).withMinute(15).withSecond(0).withNano(0);
+        if (weekday && minute >= 555 && minute < AFTERNOON) {
+            next = next.withHour(AFTERNOON / 60).withMinute(0);
+        }
+        if (!next.isAfter(cn)) next = next.plusDays(1);
+        while (next.getDayOfWeek().getValue() > 5) next = next.plusDays(1);
+        return next.toInstant().toEpochMilli();
+    }
+
     private String chinaSession() {
         if (between(691, AFTERNOON - 1)) return "午休";
         if (!open) return "休市";

@@ -4,6 +4,7 @@ interface Window {
     ready(): void;
     screen(handleBack: boolean, view: string): void;
     refresh(): void;
+    screenOff(enabled: boolean): void;
     query(id: string, type: 'search' | 'detail' | 'minutes' | 'previous', key: string): void;
     change(id: string, action: 'stocks' | 'monitor' | 'voice' | 'alarm' | 'cancel' | 'read', data: string): void;
   };

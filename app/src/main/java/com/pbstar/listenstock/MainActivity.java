@@ -3,12 +3,15 @@ package com.pbstar.listenstock;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
@@ -37,11 +40,13 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
     private boolean ready;
     private boolean backgroundFailed;
     private boolean resumed;
+    private boolean awaitingBattery;
     private String quoteView = "mine";
     private OnBackInvokedCallback back;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        awaitingBattery = saved != null && saved.getBoolean("awaitingBattery");
         engine = ((ListenApp) getApplication()).engine;
         page = new WebView(this);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
@@ -133,6 +138,14 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
             });
         }
 
+        @JavascriptInterface public void screenOff(boolean enabled) {
+            runOnUiThread(() -> {
+                if (!resumed) return;
+                if (!enabled || engine.screenOffAllowed()) engine.screenOff(enabled);
+                else guideBattery();
+            });
+        }
+
         @JavascriptInterface public void refresh() {
             runOnUiThread(engine::refresh);
         }
@@ -217,10 +230,34 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         else super.onBackPressed();
     }
 
+    private void guideBattery() {
+        new AlertDialog.Builder(this).setTitle("允许锁屏持续监听")
+                .setMessage("请在电池优化中选择「所有应用」，找到「摸鱼听盘」，选择「不优化」并确认。"
+                        + "返回后会自动检查。交易时段持续刷新会增加耗电。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("去设置", (dialog, which) -> {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                        awaitingBattery = true;
+                    } catch (ActivityNotFoundException | SecurityException e) {
+                        emit("window.portError('请在系统电池优化中将摸鱼听盘设为不优化，再开启此开关')");
+                    }
+                }).show();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putBoolean("awaitingBattery", awaitingBattery);
+        super.onSaveInstanceState(state);
+    }
+
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
         engine.attach(this);
+        if (awaitingBattery) {
+            awaitingBattery = false;
+            if (!engine.screenOff(true)) emit("window.portError('未获得电池优化豁免，锁屏持续监听未开启')");
+        }
         openMessages();
         if (ready) emit("window.portVisibility(true)");
         syncBackground();

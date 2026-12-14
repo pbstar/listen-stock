@@ -114,6 +114,12 @@ function alarmList(s) {
 
 export function settings(s) {
   return header('设置') + `<p class="tip">开启分组后，交易时段后台刷新并发送提醒。板块仅监控 A 股 ETF。定时播报从开启或开盘起计时，午休后重新计时。语音由首页扬声器控制。</p>
+    <section class="panel monitor">
+      <label class="line"><span><strong>锁屏持续监听</strong>
+        <small>交易时段保持监控，会增加耗电。需在系统电池优化中选择「不优化」。</small></span>
+        <input type="checkbox" role="switch" id="screenOff">
+      </label>
+    </section>
     ${Object.keys(groups).map(key => monitorPanel(s, key)).join('')}
     <dialog id="settingsPicker" aria-labelledby="pickerTitle"></dialog>`;
 }
@@ -143,7 +149,8 @@ export function syncSettings(s) {
   el('alarmFields')?.toggleAttribute('disabled', !prefs.mine.enabled || !prefs.mine.alarm);
 }
 
-export function updateAlarms(s) {
+export function updateSettings(s) {
+  /** @type {HTMLInputElement} */ (el('screenOff')).checked = s.screenOff;
   const {enabled, alarm} = s.book.monitor.mine;
   const count = s.book.alarms.length;
   el('alarmStatus').textContent = enabled && alarm ? `${count} 个待触发 · 到价提醒一次` :
