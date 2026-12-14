@@ -64,7 +64,7 @@ export function results(rows, stocks) {
 }
 
 export function manage() {
-  return header('管理自选', '<button class="active" data-act="back">完成</button>') +
+  return header('管理自选') +
     `<section class="panel"><div id="managed"></div>
       <button class="wide active" data-act="add">${icon('add')}加入自选</button></section>
       <p>上移或下移后，首页会恢复自定义顺序。</p>`;
