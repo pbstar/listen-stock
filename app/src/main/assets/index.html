@@ -11,7 +11,18 @@
   <link rel="stylesheet" href="settings.css">
 </head>
 <body>
-  <main id="page"><h1>摸鱼听盘</h1><p>正在加载行情…</p></main>
+  <main id="page">
+    <div class="splash" role="status">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M2 14V12.4A10 10 0 0 1 22 12.4V14
+          M2 13.5H3Q4 13.5 4 14.5V19.5A1 1 0 0 1 2 19.5Z
+          M22 13.5H21Q20 13.5 20 14.5V19.5A1 1 0 0 0 22 19.5Z
+          M7.5 15.5L10.65 12.35L12.75 14.45L16.95 10.25"/>
+      </svg>
+      <h1>摸鱼听盘</h1>
+      <div class="wave" aria-label="正在加载行情"><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+  </main>
   <div id="toast" role="status" hidden></div>
   <script type="module" src="app.js"></script>
 </body>

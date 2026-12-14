@@ -175,3 +175,34 @@ dialog::backdrop { background: #25244252; }
   :root { --gutter: 10px; --inset: 12px; }
   .result { gap: 4px; }
 }
+
+main:not([data-screen]) { padding-bottom: 0; }
+.splash {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 100vh;
+  padding-bottom: 8vh;
+}
+.splash svg {
+  width: 84px;
+  height: 84px;
+  padding: 18px;
+  border-radius: 24px;
+  background: linear-gradient(135deg, #9182fa, #594ac7);
+  box-shadow: 0 10px 26px #594ac72b;
+  fill: none;
+  stroke: white;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.splash h1 { margin: 18px 0 28px; font-size: 24px; letter-spacing: .06em; }
+.wave { display: flex; gap: 4px; align-items: center; height: 20px; }
+.wave i { width: 3px; height: 8px; border-radius: 3px; background: var(--accent); }
+.wave i:nth-child(even) { height: 14px; animation-delay: -.3s; }
+.wave i:nth-child(3) { height: 20px; animation-delay: -.6s; }
+@media (prefers-reduced-motion: no-preference) {
+  .wave i { animation: pulse .8s ease-in-out infinite alternate; }
+}
+@keyframes pulse { to { transform: scaleY(.35); opacity: .45; } }
