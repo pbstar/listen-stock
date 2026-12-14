@@ -3,7 +3,7 @@ import {el, field, openDialog, toast} from './ui.js';
 import {home, updateHome} from './home.js';
 import {openGlobal} from './global.js';
 import {detail, openDetail} from './detail.js';
-import {addAlarm, chooseSetting, openPicker, settings, syncSettings, updateSettings} from './settings.js';
+import {addAlarm, batteryDialog, chooseSetting, openPicker, settings, syncSettings, updateSettings} from './settings.js';
 import {manage, messages, removalDialog, results, search, updateManage, updateMessages} from './screens.js';
 
 const page = /** @type {HTMLElement} */ (el('page'));
@@ -147,12 +147,21 @@ async function join(symbol) {
 }
 
 function confirmRemoval(symbol) {
-  const dialog = removalDialog(state, symbol);
+  showConfirmation(removalDialog(state, symbol), () => {
+    change('stocks', stocks().filter(item => item.code !== symbol));
+  });
+}
+
+/**
+ * @param {HTMLDialogElement} dialog
+ * @param {() => void} accept
+ */
+function showConfirmation(dialog, accept) {
   page.append(dialog);
   dialog.onclose = () => {
     dialog.remove();
     syncNavigation();
-    if (dialog.returnValue === 'remove') change('stocks', stocks().filter(item => item.code !== symbol));
+    if (dialog.returnValue === 'confirm') accept();
   };
   openDialog(dialog);
   syncNavigation();
@@ -257,5 +266,8 @@ window.portState = json => { state = JSON.parse(json); sync(); };
 window.portVisibility = visible => controller?.show(visible);
 window.portMessages = () => go('bell');
 window.portBack = back;
+window.portBattery = () => {
+  if (screen === 'settings' && !activeDialog()) showConfirmation(batteryDialog(), () => port.screenOff(true, true));
+};
 window.portError = toast;
 port.ready();

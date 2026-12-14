@@ -3,7 +3,6 @@ package com.pbstar.listenstock;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -138,11 +137,12 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
             });
         }
 
-        @JavascriptInterface public void screenOff(boolean enabled) {
+        @JavascriptInterface public void screenOff(boolean enabled, boolean confirmed) {
             runOnUiThread(() -> {
                 if (!resumed) return;
                 if (!enabled || engine.screenOffAllowed()) engine.screenOff(enabled);
-                else guideBattery();
+                else if (confirmed) openBatterySettings();
+                else emit("window.portBattery()");
             });
         }
 
@@ -230,19 +230,13 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         else super.onBackPressed();
     }
 
-    private void guideBattery() {
-        new AlertDialog.Builder(this).setTitle("允许锁屏持续监听")
-                .setMessage("请在电池优化中选择「所有应用」，找到「摸鱼听盘」，选择「不优化」并确认。"
-                        + "返回后会自动检查。交易时段持续刷新会增加耗电。")
-                .setNegativeButton("取消", null)
-                .setPositiveButton("去设置", (dialog, which) -> {
-                    try {
-                        startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
-                        awaitingBattery = true;
-                    } catch (ActivityNotFoundException | SecurityException e) {
-                        emit("window.portError('请在系统电池优化中将摸鱼听盘设为不优化，再开启此开关')");
-                    }
-                }).show();
+    private void openBatterySettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            awaitingBattery = true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            emit("window.portError('请在系统设置中为摸鱼听盘选择「不优化」或「允许后台耗电」，再开启此开关')");
+        }
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -256,7 +250,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         engine.attach(this);
         if (awaitingBattery) {
             awaitingBattery = false;
-            if (!engine.screenOff(true)) emit("window.portError('未获得电池优化豁免，锁屏持续监听未开启')");
+            if (!engine.screenOff(true)) emit("window.portError('未检测到后台耗电授权，锁屏持续监听未开启')");
         }
         openMessages();
         if (ready) emit("window.portVisibility(true)");

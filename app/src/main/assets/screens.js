@@ -1,4 +1,4 @@
-import {action, codeText, el, esc, header, icon, label, updateHtml} from './ui.js';
+import {action, codeText, confirmDialog, el, esc, header, icon, label, updateHtml} from './ui.js';
 import {port} from './port.js';
 
 const alerts = {rapid: '快速涨跌', alarm: '价格闹钟', large: '大单监控', lock: '封单监控'};
@@ -82,16 +82,6 @@ export function updateManage(s) {
 
 export function removalDialog(s, code) {
   const item = s.book.stocks.find(stock => stock.code === code);
-  const dialog = document.createElement('dialog');
-  dialog.id = 'removal';
-  dialog.setAttribute('aria-labelledby', 'removalTitle');
-  dialog.setAttribute('aria-describedby', 'removalNote');
-  dialog.innerHTML = `<form method="dialog">
-    <h2 id="removalTitle">移除自选？</h2>
-    <p id="removalNote"><strong>${label(item, s.quotes[code])}（${codeText(code)}）</strong>
-      该标的的价格闹钟会一并删除，历史消息保留。</p>
-    <div class="line"><button autofocus>取消</button>
-      <button class="danger" value="remove">确认移除</button></div>
-  </form>`;
-  return dialog;
+  return confirmDialog('移除自选？', `<strong>${label(item, s.quotes[code])}（${codeText(code)}）</strong>
+      该标的的价格闹钟会一并删除，历史消息保留。`, '确认移除', 'danger');
 }

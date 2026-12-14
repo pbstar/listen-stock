@@ -92,3 +92,22 @@ export function toast(text) {
   clearTimeout(timer);
   timer = setTimeout(() => { node.hidden = true; }, 2600);
 }
+
+/**
+ * @param {string} title
+ * @param {string} note 仅传入已转义动态内容的 HTML。
+ * @param {string} accept
+ */
+export function confirmDialog(title, note, accept, style = 'primary') {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'confirmation';
+  dialog.setAttribute('aria-labelledby', 'confirmTitle');
+  dialog.setAttribute('aria-describedby', 'confirmNote');
+  dialog.innerHTML = `<form method="dialog">
+    <h2 id="confirmTitle">${esc(title)}</h2>
+    <p id="confirmNote">${note}</p>
+    <div class="line"><button autofocus>取消</button>
+      <button class="${style}" value="confirm">${esc(accept)}</button></div>
+  </form>`;
+  return dialog;
+}

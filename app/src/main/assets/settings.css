@@ -1,5 +1,7 @@
 .tip { margin: 0 4px 12px; }
-.monitor { padding-block: 0 4px; }
+.monitor { padding-block: 0; }
+.monitor.group { padding-bottom: 4px; }
+.monitor > label { padding-block: 14px; }
 .monitor input[type=checkbox] {
   accent-color: var(--accent);
   flex: none;

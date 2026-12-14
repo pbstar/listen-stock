@@ -1,4 +1,4 @@
-import {action, codeText, decimals, el, esc, field, header, icon, label, openDialog, price, toast, updateHtml} from './ui.js';
+import {action, codeText, confirmDialog, decimals, el, esc, field, header, icon, label, openDialog, price, toast, updateHtml} from './ui.js';
 
 const groups = {indices: '大盘', sectors: '板块', mine: '自选'};
 const directions = [{value: 'above', title: '涨至'}, {value: 'below', title: '跌至'}];
@@ -23,7 +23,7 @@ function monitorPanel(s, key) {
   const hint = `30 秒涨跌 ${halfMinute}% 或 1 分钟涨跌 ${minute}%`;
   const extra = key === 'mine' ? option(key, 'large', '大单监控') + option(key, 'lock', '封单监控') +
     option(key, 'alarm', '价格闹钟', '<span id="alarmStatus"></span>') : '';
-  return `<section class="panel monitor">
+  return `<section class="panel monitor group">
     <label class="line"><h2>${groups[key]}</h2>
       <input type="checkbox" role="switch" data-group="${key}" data-option="enabled">
     </label>
@@ -112,11 +112,17 @@ function alarmList(s) {
   }).join('');
 }
 
+export function batteryDialog() {
+  return confirmDialog('开启锁屏持续监听？',
+    `<strong>在「所有应用」中找到「摸鱼听盘」</strong>
+    选择「不优化」或「允许后台耗电」并确认。返回听盘后，系统检查通过就会自动开启。`, '去设置');
+}
+
 export function settings(s) {
   return header('设置') + `<p class="tip">开启分组后，交易时段后台刷新并发送提醒。板块仅监控 A 股 ETF。定时播报从开启或开盘起计时，午休后重新计时。语音由首页扬声器控制。</p>
     <section class="panel monitor">
-      <label class="line"><span><strong>锁屏持续监听</strong>
-        <small>交易时段保持监控，会增加耗电。需在系统电池优化中选择「不优化」。</small></span>
+      <label class="line"><h2>锁屏持续监听
+        <small>请在电池设置中选择「不优化」或「允许后台耗电」。开启后会增加耗电。</small></h2>
         <input type="checkbox" role="switch" id="screenOff">
       </label>
     </section>
