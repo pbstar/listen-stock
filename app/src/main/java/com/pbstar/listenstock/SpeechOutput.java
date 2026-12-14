@@ -22,7 +22,7 @@ final class SpeechOutput {
 
     private static final int START_MS = 8_000;
     private static final AudioAttributes ATTRS = new AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Context context;
@@ -39,6 +39,8 @@ final class SpeechOutput {
     private boolean closed;
     private int generation;
     private int focusToken;
+    private boolean ducking;
+    private final Runnable afterDuck = this::resumeSpeech;
     private int failures;
     private String current;
     private long sequence;
@@ -89,6 +91,7 @@ final class SpeechOutput {
     private void requestFocus() {
         // 丢弃已释放请求的迟到回调，避免打断下一轮。
         int token = ++focusToken;
+        ducking = audio.isMusicActive();
         focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                 .setAudioAttributes(ATTRS).setWillPauseWhenDucked(true).setAcceptsDelayedFocusGain(true)
                 .setOnAudioFocusChangeListener(change -> {
@@ -103,8 +106,25 @@ final class SpeechOutput {
     }
 
     private void gain() {
-        focused = true;
         playback.accept(true);
+        if (!ducking) {
+            focused = true;
+            return;
+        }
+        // 只在首次取得焦点时留出降音时间，连续播报之间不插入停顿。
+        ducking = false;
+        wake.acquire(1_000L);
+        main.postDelayed(afterDuck, 200);
+    }
+
+    private void resumeSpeech() {
+        focused = true;
+        events.next();
+    }
+
+    private void cancelDuck() {
+        main.removeCallbacks(afterDuck);
+        if (current == null && wake.isHeld()) wake.release();
     }
 
     private void changed(int change) {
@@ -112,6 +132,7 @@ final class SpeechOutput {
             gain();
             events.next();
         } else if (change < 0) {
+            cancelDuck();
             stop();
             focused = false;
             playback.accept(false);
@@ -180,6 +201,7 @@ final class SpeechOutput {
 
     void releaseFocus() {
         if (focus == null) return;
+        cancelDuck();
         audio.abandonAudioFocusRequest(focus);
         focus = null;
         focused = false;
