@@ -28,6 +28,7 @@ final class MarketEngine {
     private final Context context;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService workers = Executors.newFixedThreadPool(3);
+    final AlertNotifications alerts;
     private final WatchBook book;
     private final ScreenOffMonitor screenOff;
     private final MarketFeed feed;
@@ -43,6 +44,7 @@ final class MarketEngine {
 
     MarketEngine(Context context) {
         this.context = context;
+        alerts = new AlertNotifications(context);
         book = new WatchBook(context);
         screenOff = new ScreenOffMonitor(context);
         feed = new MarketFeed(context);
@@ -255,7 +257,7 @@ final class MarketEngine {
     private void process(JSONObject quotes, MarketTime now, Set<String> requested) throws JSONException {
         JSONArray messages = monitor.check(quotes, now, requested);
         if (messages.length() == 0) return;
-        ListenService.notifyAlerts(context, messages);
+        if (alerts.enabled()) ListenService.notifyAlerts(context, messages);
         if (announcer != null) announcer.accept(messages);
     }
 
@@ -265,7 +267,7 @@ final class MarketEngine {
         try {
             state.put("book", book.summary()).put("open", now.open).put("monitoring", needsBackground())
                     .put("cnSession", now.cnSession).put("usSession", now.us)
-                    .put("screenOff", screenOff.enabled())
+                    .put("screenOff", screenOff.enabled()).put("notifications", alerts.enabled())
                     .put("speechStatus", announcer == null ? "" : announcer.status);
             listener.changed(state.toString());
         } catch (JSONException e) {

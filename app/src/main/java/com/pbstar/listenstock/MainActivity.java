@@ -1,11 +1,9 @@
 package com.pbstar.listenstock;
 
-import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
@@ -40,11 +38,13 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
     private boolean backgroundFailed;
     private boolean resumed;
     private boolean awaitingBattery;
+    private boolean awaitingNotifications;
     private String quoteView = "mine";
     private OnBackInvokedCallback back;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        awaitingNotifications = saved != null && saved.getBoolean("awaitingNotifications");
         awaitingBattery = saved != null && saved.getBoolean("awaitingBattery");
         engine = ((ListenApp) getApplication()).engine;
         page = new WebView(this);
@@ -76,6 +76,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
 
     @SuppressLint("SetJavaScriptEnabled")
     private void configurePage() {
+        page.setBackgroundColor(PAGE_COLOR);
         page.setOverScrollMode(View.OVER_SCROLL_NEVER);
         page.getSettings().setJavaScriptEnabled(true);
         page.getSettings().setDomStorageEnabled(true);
@@ -106,12 +107,15 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
                 new ByteArrayInputStream(new byte[0]));
     }
 
-    private void askNotifications() {
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED && !getPreferences(MODE_PRIVATE).getBoolean("asked", false)) {
-            getPreferences(MODE_PRIVATE).edit().putBoolean("asked", true).apply();
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+    private void setNotifications(boolean enabled) {
+        if (!resumed || awaitingNotifications) return;
+        try {
+            awaitingNotifications = enabled && !engine.alerts.request(this);
+            if (!awaitingNotifications) engine.alerts.setEnabled(enabled);
+        } catch (ActivityNotFoundException | SecurityException e) {
+            emit("window.portError('请在系统设置中允许摸鱼听盘发送行情提醒')");
         }
+        engine.publish();
     }
 
     private void emit(String script) {
@@ -146,9 +150,11 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
             });
         }
 
-        @JavascriptInterface public void refresh() {
-            runOnUiThread(engine::refresh);
+        @JavascriptInterface public void notifications(boolean enabled) {
+            runOnUiThread(() -> setNotifications(enabled));
         }
+
+        @JavascriptInterface public void refresh() { runOnUiThread(engine::refresh); }
 
         @JavascriptInterface public void change(String id, String action, String data) {
             runOnUiThread(() -> {
@@ -219,9 +225,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         else getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(back);
     }
 
-    private void backInPage() {
-        emit("window.portBack()");
-    }
+    private void backInPage() { emit("window.portBack()"); }
 
     // 部分系统仍会分发旧版返回事件，弹窗和子页都交给页面处理。
     @SuppressLint("GestureBackNavigation")
@@ -240,6 +244,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
+        state.putBoolean("awaitingNotifications", awaitingNotifications);
         state.putBoolean("awaitingBattery", awaitingBattery);
         super.onSaveInstanceState(state);
     }
@@ -247,6 +252,10 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        if (awaitingNotifications) {
+            awaitingNotifications = false;
+            if (!engine.alerts.confirm()) emit("window.portError('未获得行情提醒权限，系统通知未开启')");
+        }
         engine.attach(this);
         if (awaitingBattery) {
             awaitingBattery = false;
@@ -264,7 +273,6 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
             stopService(service);
             return;
         }
-        askNotifications();
         try {
             startForegroundService(service);
         } catch (IllegalStateException | SecurityException e) {
@@ -273,9 +281,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         }
     }
 
-    private void warnBackground() {
-        emit("window.portError('系统限制了后台运行，当前仅前台更新')");
-    }
+    private void warnBackground() { emit("window.portError('系统限制了后台运行，当前仅前台更新')"); }
 
     @Override protected void onPause() {
         resumed = false;

@@ -3,6 +3,7 @@ interface Window {
   AndroidPort: {
     ready(): void;
     screen(handleBack: boolean, view: string): void;
+    notifications(enabled: boolean): void;
     refresh(): void;
     screenOff(enabled: boolean, confirmed: boolean): void;
     query(id: string, type: 'search' | 'detail' | 'minutes' | 'previous', key: string): void;

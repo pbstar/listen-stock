@@ -229,9 +229,11 @@ page.addEventListener('click', event => {
 page.addEventListener('change', event => {
   const input = event.target;
   if (!(input instanceof HTMLInputElement)) return;
-  if (input.id === 'screenOff') {
+  if (['screenOff', 'notifications', 'voice'].includes(input.id)) {
     const enabled = input.checked;
     input.checked = !enabled;
+    if (input.id === 'voice') return toggleVoice();
+    if (input.id === 'notifications') return port.notifications(enabled);
     return port.screenOff(enabled);
   }
   const {group, option} = input.dataset;

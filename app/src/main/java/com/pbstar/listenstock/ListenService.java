@@ -18,7 +18,6 @@ import org.json.JSONObject;
 public final class ListenService extends Service {
     private static final String STOP = "com.pbstar.listenstock.action.STOP";
     private static final String CHANNEL = "background";
-    private static final String ALERTS = "alerts";
     private MarketEngine engine;
     private boolean playing;
 
@@ -82,12 +81,11 @@ public final class ListenService extends Service {
 
     static void notifyAlerts(Context context, JSONArray messages) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        if (!manager.areNotificationsEnabled()) return;
-        manager.createNotificationChannel(new NotificationChannel(ALERTS, "行情提醒",
+        manager.createNotificationChannel(new NotificationChannel(AlertNotifications.CHANNEL, "行情提醒",
                 NotificationManager.IMPORTANCE_DEFAULT));
         JSONObject last = messages.optJSONObject(messages.length() - 1);
         String title = messages.length() > 1 ? messages.length() + " 条行情提醒" : "行情提醒";
-        Notification.Builder note = new Notification.Builder(context, ALERTS)
+        Notification.Builder note = new Notification.Builder(context, AlertNotifications.CHANNEL)
                 .setSmallIcon(R.drawable.quote_mark).setContentTitle(title)
                 .setContentText(last.optString("name") + " · " + last.optString("body"))
                 .setContentIntent(open(context, true)).setAutoCancel(true);
@@ -100,7 +98,7 @@ public final class ListenService extends Service {
             note.setStyle(lines);
         }
         try {
-            manager.notify(2, note.build());
+            manager.notify(AlertNotifications.ID, note.build());
         } catch (SecurityException ignored) {
             // 系统权限被收回后仍保留应用内消息。
         }

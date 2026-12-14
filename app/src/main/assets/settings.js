@@ -1,6 +1,7 @@
 import {action, codeText, confirmDialog, decimals, el, esc, field, header, icon, label, openDialog, price, toast, updateHtml} from './ui.js';
 
 const groups = {indices: '大盘', sectors: '板块', mine: '自选'};
+const scope = {indices: '五大指数', sectors: '仅 A 股板块 ETF', mine: '自选标的与价格闹钟'};
 const directions = [{value: 'above', title: '涨至'}, {value: 'below', title: '跌至'}];
 const pickerDialog = () => /** @type {HTMLDialogElement} */ (el('settingsPicker'));
 
@@ -24,7 +25,7 @@ function monitorPanel(s, key) {
   const extra = key === 'mine' ? option(key, 'large', '大单监控') + option(key, 'lock', '封单监控') +
     option(key, 'alarm', '价格闹钟', '<span id="alarmStatus"></span>') : '';
   return `<section class="panel monitor group">
-    <label class="line"><h2>${groups[key]}</h2>
+    <label class="line"><h2>${groups[key]}<small>${scope[key]}</small></h2>
       <input type="checkbox" role="switch" data-group="${key}" data-option="enabled">
     </label>
     <fieldset id="${key}Options" aria-label="${groups[key]}监控">
@@ -46,7 +47,7 @@ function picker(id, title, choice, extra = '') {
 
 function alarmForm(s) {
   const first = s.book.stocks[0];
-  if (!first) return '<p>将标的加入自选后即可设置价格闹钟。</p>';
+  if (!first) return '<fieldset id="alarmFields"><p>将标的加入自选后即可设置价格闹钟。</p></fieldset>';
   return `<form id="alarmForm" novalidate><fieldset id="alarmFields">
     ${picker('alarmStock', '选择自选标的', stockChoice(s, first), '<small id="current"></small>')}
     <div class="line">${picker('direction', '选择涨跌方向', directions[0])}
@@ -100,10 +101,11 @@ function priceUnit(s, code) {
   return s.catalog.indices.some(item => item.code === code) ? '点' : '元';
 }
 
-function alarmList(s) {
+function alarmList(s, active) {
   if (!s.book.alarms.length) return '';
   const stocks = new Map(s.book.stocks.map(item => [item.code, item]));
-  return '<h3>已添加的价格闹钟</h3>' + s.book.alarms.map(a => {
+  const title = active ? '价格闹钟' : '价格闹钟 · 已暂停';
+  return `<h3>${title}</h3>` + s.book.alarms.map(a => {
     const name = label(stocks.get(a.code), s.quotes[a.code]);
     const target = (a.above ? '涨至 ' : '跌至 ') + price(a.code, a.target) + priceUnit(s, a.code);
     return `<div class="line result"><span>${name}<small>${codeText(a.code)}</small></span>
@@ -118,15 +120,24 @@ export function batteryDialog() {
     选择「不优化」或「允许后台耗电」并确认。返回听盘后，系统检查通过就会自动开启。`, '去设置');
 }
 
+function switchRow(id, title, hint) {
+  return `<label class="line"><h2>${title}<small>${hint}</small></h2>
+    <input type="checkbox" role="switch" id="${id}">
+  </label>`;
+}
+
 export function settings(s) {
-  return header('设置') + `<p class="tip">开启分组后，交易时段后台刷新并发送提醒。板块仅监控 A 股 ETF。定时播报从开启或开盘起计时，午休后重新计时。语音由首页扬声器控制。</p>
+  return header('设置') + `
+    <h2 class="section-title">提醒与后台运行</h2>
     <section class="panel monitor">
-      <label class="line"><h2>锁屏持续监听
-        <small>请在电池设置中选择「不优化」或「允许后台耗电」。开启后会增加耗电。</small></h2>
-        <input type="checkbox" role="switch" id="screenOff">
-      </label>
+      ${switchRow('voice', '语音播报', '与首页扬声器同步，播报时请求降低其他应用音量')}
+      ${switchRow('notifications', '系统通知', '在通知栏显示「行情提醒」，关闭后仍保留应用内消息')}
+      ${switchRow('screenOff', '锁屏持续监听', '需选择「不优化」或「允许后台耗电」，开启后会增加耗电')}
     </section>
+    <h2 class="section-title">分组监控</h2>
+    <p class="tip">开启后在交易时段监控所选项目。关闭分组会保留设置和闹钟。</p>
     ${Object.keys(groups).map(key => monitorPanel(s, key)).join('')}
+    <p class="tip">定时播报从开启或开盘时起计时，午休后重新计时。</p>
     <dialog id="settingsPicker" aria-labelledby="pickerTitle"></dialog>`;
 }
 
@@ -152,16 +163,18 @@ export function syncSettings(s) {
     const {group, option} = input.dataset;
     if (group) input.checked = prefs[group][option];
   }
-  el('alarmFields')?.toggleAttribute('disabled', !prefs.mine.enabled || !prefs.mine.alarm);
+  el('alarmFields').toggleAttribute('disabled', !prefs.mine.enabled || !prefs.mine.alarm);
 }
 
 export function updateSettings(s) {
-  /** @type {HTMLInputElement} */ (el('screenOff')).checked = s.screenOff;
+  for (const id of ['screenOff', 'notifications', 'voice']) {
+    /** @type {HTMLInputElement} */ (el(id)).checked = id === 'voice' ? s.book.voice : s[id];
+  }
   const {enabled, alarm} = s.book.monitor.mine;
   const count = s.book.alarms.length;
   el('alarmStatus').textContent = enabled && alarm ? `${count} 个待触发 · 到价提醒一次` :
     count ? `已暂停 · 保留 ${count} 个闹钟` : '开启后可添加到价提醒';
-  updateHtml(el('alarms'), alarmList(s));
+  updateHtml(el('alarms'), alarmList(s, enabled && alarm));
   updatePrice(s);
 }
 

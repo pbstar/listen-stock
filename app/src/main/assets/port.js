@@ -21,6 +21,7 @@ export const port = {
   screen: (handleBack, view) => window.AndroidPort.screen(handleBack, view),
   /** @param {boolean} enabled */
   screenOff: (enabled, confirmed = false) => window.AndroidPort.screenOff(enabled, confirmed),
+  notifications: enabled => window.AndroidPort.notifications(enabled),
   refresh: () => window.AndroidPort.refresh(),
   readMessages: async () => JSON.parse(await call('change', 'read', '')),
   change: (action, data) => call('change', action, typeof data === 'string' ? data : JSON.stringify(data)),
