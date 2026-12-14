@@ -135,7 +135,7 @@ export function settings(s) {
       ${switchRow('screenOff', '锁屏持续监听', '需选择「不优化」或「允许后台耗电」，开启后会增加耗电')}
     </section>
     <h2 class="section-title">分组监控</h2>
-    <p class="tip">开启后在交易时段监控所选项目。关闭分组会保留设置和闹钟。</p>
+    <p class="tip">开启后在交易时段监控所选项目。</p>
     ${Object.keys(groups).map(key => monitorPanel(s, key)).join('')}
     <p class="tip">定时播报从开启或开盘时起计时，午休后重新计时。</p>
     <dialog id="settingsPicker" aria-labelledby="pickerTitle"></dialog>`;

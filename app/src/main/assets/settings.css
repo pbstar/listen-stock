@@ -41,6 +41,8 @@ header + .section-title { margin-top: 2px; }
 .interval b { font-weight: 500; color: var(--accent); }
 .interval + label { border-top: 1px solid var(--edge); }
 .monitor small { margin-top: 2px; }
+.alarms { display: flow-root; }
+.alarms form { margin: 0; }
 .alarms fieldset { padding-bottom: 14px; }
 .alarms fieldset .line + .line { margin-top: 8px; }
 #alarms:not(:empty) {
