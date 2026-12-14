@@ -41,4 +41,4 @@
 
 行情和提醒可能延迟，仅供参考，不构成投资建议。
 
-[反馈问题](https://github.com/pbstar/listen-stock/issues) · [摸鱼看盘（VS Code 版）](https://github.com/pbstar/watch-stock) · [监控规则与开发说明](docs/guide.md)
+[反馈问题](https://github.com/pbstar/listen-stock/issues) · [摸鱼看盘（VS Code 版）](https://github.com/pbstar/watch-stock) · [打包指南](docs/guide.md)
