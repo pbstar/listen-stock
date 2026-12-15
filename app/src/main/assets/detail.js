@@ -41,10 +41,17 @@ function summary({state: s, code, sector, failed, stale, data}, q) {
 }
 
 function render(model) {
-  const {state, code, full, data} = model;
+  const {state, code, full} = model;
   const live = state.quotes[code];
-  const fresh = !full || live?.time >= full.time ? live : full;
-  const q = {...full, ...fresh};
+  const fresh = live && (!full || live.time >= full.time) ? live : full;
+  const date = fresh?.time.slice(0, 10);
+  // 新交易日的首笔报价可能比完整行情和分时先到，不能拼接前一日的指标。
+  const q = {...(full?.time.slice(0, 10) === date ? full : null), ...fresh};
+  if (model.data && fresh?.traded && date && model.data.stamp < date) {
+    model.data = null;
+    el('chart').textContent = '暂无当日分时数据';
+  }
+  const data = model.data;
   updateHtml(el('summary'), summary(model, q));
   updateHtml(el('metrics'), metrics(code, q, data, live));
   if (data && model.lastClose !== q.close) {
@@ -55,10 +62,12 @@ function render(model) {
 
 async function quote(model) {
   if (model.loading) return;
+  const open = model.state.open;
   model.loading = true;
   const result = await port.query('detail', model.code);
   model.loading = false;
   if (!model.active) return;
+  if (model.visible && model.state.open !== open) return quote(model);
   model.failed = !result;
   if (result) model.full = result;
   render(model);
@@ -66,11 +75,12 @@ async function quote(model) {
 
 async function minutes(model) {
   if (model.plotting) return;
-  model.last = Date.now();
+  const open = model.state.open;
   model.plotting = true;
   const raw = await port.query('minutes', model.code);
   model.plotting = false;
   if (!model.active) return;
+  if (model.visible && model.state.open !== open) return minutes(model);
   model.stale = !raw;
   if (raw) model.data = series(raw);
   model.lastClose = NaN;
@@ -80,21 +90,31 @@ async function minutes(model) {
 
 export function openDetail(code, state) {
   const sector = state.catalog.sectors.find(item => item.cn === code);
-  const model = {code, state, sector, active: true, visible: true, last: 0, full: null};
-  function refresh(force = true) {
-    if (!model.visible || (!force && !model.state.open)) return;
+  const model = {code, state, sector, active: true, visible: true, full: null};
+  let quoteTimer, chartTimer;
+  const pause = () => { clearInterval(quoteTimer); clearInterval(chartTimer); };
+  function refresh() {
+    pause();
+    if (!model.visible) return;
     quote(model);
-    if (force || Date.now() - model.last >= 30000) minutes(model);
+    minutes(model);
+    if (!model.state.open) return;
+    quoteTimer = setInterval(quote, 15000, model);
+    chartTimer = setInterval(minutes, 30000, model);
   }
-  const timer = setInterval(() => refresh(false), 5000);
   render(model);
   refresh();
   return {
     sector,
     name: () => model.full?.name || model.state.quotes[code]?.name,
-    update(next) { model.state = next; render(model); },
-    show(value) { model.visible = value; if (value) refresh(); },
+    update(next) {
+      const changed = model.state.open !== next.open;
+      model.state = next;
+      render(model);
+      if (changed) refresh();
+    },
+    show(value) { model.visible = value; refresh(); },
     refresh,
-    close() { model.active = false; clearInterval(timer); },
+    close() { model.active = false; pause(); },
   };
 }
