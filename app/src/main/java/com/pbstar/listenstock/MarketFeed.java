@@ -65,7 +65,8 @@ final class MarketFeed {
         boolean home = "mine".equals(view) || "sectors".equals(view) || "global".equals(view);
         if (home || (includeMonitoring && book.monitors("indices"))) codes.addAll(indices.keySet());
         if ("sectors".equals(view) || (includeMonitoring && book.monitors("sectors"))) codes.addAll(sectors.keySet());
-        if ("mine".equals(view) || (includeMonitoring && book.monitors("mine"))) codes.addAll(book.codes());
+        if ("mine".equals(view)) codes.addAll(book.codes());
+        else if (includeMonitoring) book.addMonitoredStocks(codes);
         if (MarketApi.valid(view)) codes.add(view);
         return codes;
     }

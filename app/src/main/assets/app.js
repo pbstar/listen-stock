@@ -132,8 +132,10 @@ async function toggleVoice() {
   const enabled = !state.book.voice;
   if (!await change('voice', {enabled})) return;
   if (enabled && !state.monitoring) {
-    return toast(state.book.monitor.mine.enabled && !stocks().length
-      ? '语音已开启，请先将标的加入自选' : '语音已开启，请在设置中启用监控');
+    const mine = state.book.monitor.mine;
+    if (mine.enabled && !stocks().length) return toast('语音已开启，请先将标的加入自选');
+    if (mine.enabled && mine.alarm && !state.book.alarms.length) return toast('语音已开启，请在设置中添加价格闹钟');
+    return toast('语音已开启，请在设置中启用监控');
   }
   toast(enabled ? '已开启监控语音播报' : '已关闭语音播报');
 }

@@ -161,7 +161,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
                 try {
                     boolean monitoring = engine.needsBackground();
                     String response = engine.change(action, data);
-                    if (resumed && monitoring != engine.needsBackground()) syncBackground();
+                    if (monitoring != engine.needsBackground() && (monitoring || resumed)) syncBackground();
                     result(id, response);
                 } catch (JSONException e) {
                     result(id, null);

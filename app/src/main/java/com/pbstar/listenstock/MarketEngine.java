@@ -59,7 +59,7 @@ final class MarketEngine {
         }
     }
 
-    boolean needsBackground() { return book.needsBackground(); }
+    boolean needsBackground() { return book.needsBackground() || (announcer != null && announcer.draining()); }
 
     boolean screenOffAllowed() { return screenOff.allowed(); }
 
@@ -71,7 +71,7 @@ final class MarketEngine {
     }
 
     private void syncScreenOff(MarketTime now) {
-        screenOff.sync(service != null && needsBackground(), now);
+        screenOff.sync(service != null && book.needsBackground(), now);
     }
 
     void resumePolling() {
@@ -128,13 +128,20 @@ final class MarketEngine {
                 if (service != null) service.playback(active);
             });
         } else {
+            if (book.needsBackground()) announcer.cancelDrain();
             announcer.retain(book);
         }
     }
 
-    private String view() {
-        return listener == null ? "" : listener.quoteView();
+    private void stopIdleService() {
+        if (book.needsBackground()) return;
+        if (announcer != null) announcer.close();
+        announcer = null;
+        if (service != null) service.stopSelf();
+        publish();
     }
+
+    private String view() { return listener == null ? "" : listener.quoteView(); }
 
     private void poll() {
         MarketTime now = new MarketTime();
@@ -175,12 +182,14 @@ final class MarketEngine {
         boolean stocks = "stocks".equals(action);
         Set<String> before = stocks ? book.codes() : null;
         String result = book.change(action, json);
-        boolean rulesChanged = stocks || "monitor".equals(action);
+        boolean rulesChanged = stocks || "monitor".equals(action) || "alarm".equals(action) || "cancel".equals(action);
         if (rulesChanged) {
             monitor.retain();
             syncScreenOff(new MarketTime());
         }
-        if (rulesChanged || "voice".equals(action)) syncVoice();
+        if ("cancel".equals(action) && !book.needsBackground() && announcer != null) {
+            announcer.drain(this::stopIdleService);
+        } else if (rulesChanged || "voice".equals(action)) syncVoice();
         if (stocks && !before.containsAll(book.codes()) && "mine".equals(view())) {
             request(Market.CHINA, Trigger.ENTER, new MarketTime());
         }
@@ -260,13 +269,17 @@ final class MarketEngine {
         if (messages.length() == 0) return;
         if (alerts.enabled()) ListenService.notifyAlerts(context, messages);
         if (announcer != null) announcer.accept(messages);
+        if (book.needsBackground()) return;
+        syncScreenOff(now);
+        if (announcer == null) stopIdleService();
+        else announcer.drain(this::stopIdleService);
     }
 
     void publish() {
         if (listener == null) return;
         MarketTime now = new MarketTime();
         try {
-            state.put("book", book.summary()).put("open", now.open).put("monitoring", needsBackground())
+            state.put("book", book.summary()).put("open", now.open).put("monitoring", book.needsBackground())
                     .put("cnSession", now.cnSession).put("usSession", now.us)
                     .put("screenOff", screenOff.enabled()).put("notifications", alerts.enabled())
                     .put("speechStatus", announcer == null ? "" : announcer.status);

@@ -4,6 +4,8 @@ import android.content.Context;
 import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
+import android.os.Handler;
+import android.os.Looper;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -16,9 +18,12 @@ import org.json.JSONObject;
 
 final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events {
     private static final int TOP_MOVES = 3;
+    private static final long DRAIN_TIMEOUT_MS = 60_000L;
     private final AudioManager audio;
     private final SpeechOutput speech;
     private final Runnable update;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private Runnable drained;
     private final Deque<Line> queue = new ArrayDeque<>();
     private List<Line> playing = Collections.emptyList();
     private int round;
@@ -81,6 +86,21 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
         next();
     }
 
+    boolean draining() { return drained != null; }
+
+    void cancelDrain() {
+        if (drained != null) main.removeCallbacks(drained);
+        drained = null;
+    }
+
+    // 最后一个闹钟已移除，等语音播完再停服务。焦点或引擎持续不可用时避免无限等待。
+    void drain(Runnable done) {
+        cancelDrain();
+        drained = done;
+        if (queue.isEmpty() && playing.isEmpty()) done.run();
+        else main.postDelayed(done, DRAIN_TIMEOUT_MS);
+    }
+
     private void enqueueAlert(JSONObject message) {
         Line latest = new Line(message, message, round);
         queue.removeIf(line -> line.supersededBy(latest));
@@ -113,6 +133,7 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
         if (queue.isEmpty()) {
             speech.releaseFocus();
             setStatus("");
+            if (draining()) drained.run();
             return;
         }
         if (!speech.prepare()) return;
@@ -163,6 +184,7 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
 
     @Override public void completed() {
         playing = Collections.emptyList();
+        if (draining() && !queue.isEmpty()) drain(drained);
         next();
     }
 
@@ -197,6 +219,7 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
         stopCurrent();
         speech.close();
         setStatus(reason + "，重新开启语音可恢复");
+        if (draining()) drained.run();
     }
 
     @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) {
@@ -212,6 +235,7 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
     }
 
     void close() {
+        cancelDrain();
         queue.clear();
         playing = Collections.emptyList();
         audio.unregisterAudioDeviceCallback(this);
