@@ -130,9 +130,10 @@ export function settings(s) {
   return header('设置') + `
     <h2 class="section-title">提醒与后台运行</h2>
     <section class="panel monitor">
-      ${switchRow('voice', '语音播报', '与首页扬声器同步，播报时请求降低其他应用音量')}
-      ${switchRow('notifications', '系统通知', '在通知栏显示「行情提醒」，关闭后仍保留应用内消息')}
-      ${switchRow('screenOff', '锁屏持续监听', '需选择「不优化」或「允许后台耗电」，开启后会增加耗电')}
+      ${switchRow('voice', '语音播报', '与首页扬声器同步，通话时暂停')}
+      ${switchRow('floating', '浮窗播报', '仅在后台显示，关闭语音播报也能看提醒')}
+      ${switchRow('notifications', '系统通知', '在通知栏显示行情提醒，关闭后仍保留消息')}
+      ${switchRow('screenOff', '锁屏持续监听', '需选择「允许后台耗电」，开启后会增加耗电')}
     </section>
     <h2 class="section-title">分组监控</h2>
     <p class="tip">开启后在交易时段监控所选项目。</p>
@@ -167,7 +168,7 @@ export function syncSettings(s) {
 }
 
 export function updateSettings(s) {
-  for (const id of ['screenOff', 'notifications', 'voice']) {
+  for (const id of ['screenOff', 'notifications', 'voice', 'floating']) {
     /** @type {HTMLInputElement} */ (el(id)).checked = id === 'voice' ? s.book.voice : s[id];
   }
   const {enabled, alarm} = s.book.monitor.mine;

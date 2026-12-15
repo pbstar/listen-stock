@@ -2,13 +2,11 @@ package com.pbstar.listenstock;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.provider.Settings;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
@@ -39,16 +37,14 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
     private boolean ready;
     private boolean backgroundFailed;
     private boolean resumed;
-    private boolean awaitingBattery;
-    private boolean awaitingNotifications;
+    private AlertPermissions permissions;
     private String quoteView = "mine";
     private OnBackInvokedCallback back;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
-        awaitingNotifications = saved != null && saved.getBoolean("awaitingNotifications");
-        awaitingBattery = saved != null && saved.getBoolean("awaitingBattery");
         engine = ((ListenApp) getApplication()).engine;
+        permissions = new AlertPermissions(this, engine, this::emit, saved);
         page = new WebView(this);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
                 | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
@@ -109,17 +105,6 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
                 new ByteArrayInputStream(new byte[0]));
     }
 
-    private void setNotifications(boolean enabled) {
-        if (!resumed || awaitingNotifications) return;
-        try {
-            awaitingNotifications = enabled && !engine.alerts.request(this);
-            if (!awaitingNotifications) engine.alerts.setEnabled(enabled);
-        } catch (ActivityNotFoundException | SecurityException e) {
-            emit("window.portError('请在系统设置中允许摸鱼听盘发送行情提醒')");
-        }
-        engine.publish();
-    }
-
     private void emit(String script) {
         if (page != null) page.evaluateJavascript(script, null);
     }
@@ -151,15 +136,20 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
 
         @JavascriptInterface public void screenOff(boolean enabled, boolean confirmed) {
             onPage(() -> {
-                if (!resumed) return;
-                if (!enabled || engine.screenOffAllowed()) engine.screenOff(enabled);
-                else if (confirmed) openBatterySettings();
-                else emit("window.portBattery()");
+                if (resumed) permissions.screenOff(enabled, confirmed);
             });
         }
 
         @JavascriptInterface public void notifications(boolean enabled) {
-            onPage(() -> setNotifications(enabled));
+            onPage(() -> {
+                if (resumed) permissions.notifications(enabled);
+            });
+        }
+
+        @JavascriptInterface public void floating(boolean enabled) {
+            onPage(() -> {
+                if (resumed) permissions.floating(enabled);
+            });
         }
 
         @JavascriptInterface public void refresh() { onPage(engine::refresh); }
@@ -229,34 +219,22 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         else super.onBackPressed();
     }
 
-    private void openBatterySettings() {
-        try {
-            startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
-            awaitingBattery = true;
-        } catch (ActivityNotFoundException | SecurityException e) {
-            emit("window.portError('请在系统设置中为摸鱼听盘选择「不优化」或「允许后台耗电」，再开启此开关')");
-        }
+    @Override protected void onSaveInstanceState(Bundle state) {
+        permissions.save(state);
+        super.onSaveInstanceState(state);
     }
 
-    @Override protected void onSaveInstanceState(Bundle state) {
-        state.putBoolean("awaitingNotifications", awaitingNotifications);
-        state.putBoolean("awaitingBattery", awaitingBattery);
-        super.onSaveInstanceState(state);
+    @Override protected void onStart() {
+        super.onStart();
+        engine.floating.pageStarted();
     }
 
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
         ListenService.showLastTimeout(this);
-        if (awaitingNotifications) {
-            awaitingNotifications = false;
-            if (!engine.alerts.confirm()) emit("window.portError('未获得行情提醒权限，系统通知未开启')");
-        }
+        permissions.confirm();
         engine.attach(this);
-        if (awaitingBattery) {
-            awaitingBattery = false;
-            if (!engine.screenOff(true)) emit("window.portError('未检测到后台耗电授权，锁屏持续监听未开启')");
-        }
         openMessages();
         if (ready) emit("window.portVisibility(true)");
         syncBackground();
@@ -284,6 +262,11 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         if (ready) emit("window.portVisibility(false)");
         engine.detach(this);
         super.onPause();
+    }
+
+    @Override protected void onStop() {
+        engine.floating.pageStopped(isChangingConfigurations());
+        super.onStop();
     }
 
     @Override protected void onDestroy() {

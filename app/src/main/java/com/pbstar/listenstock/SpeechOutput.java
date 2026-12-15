@@ -2,8 +2,8 @@ package com.pbstar.listenstock;
 
 import android.content.Context;
 import android.media.AudioAttributes;
-import android.media.AudioFocusRequest;
 import android.media.AudioManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -11,12 +11,13 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.util.Log;
 import java.util.Locale;
-import java.util.function.Consumer;
 
 final class SpeechOutput {
     interface Events {
         void next();
         void retry(String reason);
+        void started();
+        void progress(int offset);
         void completed();
     }
 
@@ -27,46 +28,73 @@ final class SpeechOutput {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Context context;
     private final Events events;
-    private final Consumer<Boolean> playback;
     private final AudioManager audio;
+    private final Runnable checkMode = this::checkMode;
+    private AudioManager.OnModeChangedListener listener;
+    private boolean inCall;
     private final PowerManager.WakeLock wake;
     private final Runnable timeout = () -> recover("语音引擎超时");
     private TextToSpeech engine;
-    private AudioFocusRequest focus;
-    private boolean focused;
     private boolean ready;
     private boolean waiting;
     private boolean closed;
     private int generation;
-    private int focusToken;
-    private boolean ducking;
-    private final Runnable afterDuck = this::resumeSpeech;
     private int failures;
     private String current;
     private long sequence;
 
-    SpeechOutput(Context context, Events events, Consumer<Boolean> playback) {
+    SpeechOutput(Context context, Events events, AudioManager audio) {
+        this.audio = audio;
         this.context = context;
         this.events = events;
-        this.playback = playback;
-        audio = context.getSystemService(AudioManager.class);
         wake = context.getSystemService(PowerManager.class)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ListenStock:Speech");
         wake.setReferenceCounted(false);
+        if (Build.VERSION.SDK_INT >= 31) {
+            listener = mode -> {
+                if (current != null || inCall) checkMode();
+            };
+            audio.addOnModeChangedListener(context.getMainExecutor(), listener);
+        }
     }
 
-    // 等引擎和焦点都可用后才出队，来电期间仍可合并、替换和淘汰待播内容。
+    // 不申请音频焦点。旧系统仅在播报或等待通话结束时检查音频模式。
+    private void checkMode() {
+        if (closed) return;
+        main.removeCallbacks(checkMode);
+        if (audio.getMode() != AudioManager.MODE_NORMAL) {
+            pauseForCall();
+        } else if (inCall) {
+            inCall = false;
+            events.next();
+        } else if (current != null && Build.VERSION.SDK_INT < 31) {
+            main.postDelayed(checkMode, 400);
+        }
+    }
+
+    private void pauseForCall() {
+        if (!inCall) {
+            inCall = true;
+            stop();
+            events.retry("通话中");
+        }
+        if (Build.VERSION.SDK_INT < 31) main.postDelayed(checkMode, 1000);
+    }
+
+    // 等引擎可用后才出队，等待期间仍可合并、替换和淘汰待播内容。
     boolean prepare() {
-        if (closed || waiting) return false;
+        if (closed || waiting || inCall) return false;
+        if (audio.getMode() != AudioManager.MODE_NORMAL) {
+            pauseForCall();
+            return false;
+        }
         if (engine == null) {
             int token = ++generation;
             wake.acquire(START_MS + 1_000L);
             main.postDelayed(timeout, START_MS);
             engine = new TextToSpeech(context, status -> main.post(() -> initialize(token, status)));
         }
-        if (!ready) return false;
-        if (focus == null) requestFocus();
-        return focused;
+        return ready;
     }
 
     private void initialize(int token, int status) {
@@ -80,66 +108,17 @@ final class SpeechOutput {
         engine.setAudioAttributes(ATTRS);
         engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override public void onStart(String id) { main.post(() -> started(id)); }
+            @Override public void onRangeStart(String id, int start, int end, int frame) {
+                main.post(() -> {
+                    if (id.equals(current)) events.progress(start);
+                });
+            }
             @Override public void onDone(String id) { main.post(() -> finish(id, true)); }
             @Override public void onError(String id) { main.post(() -> finish(id, false)); }
             @Override public void onStop(String id, boolean interrupted) { main.post(() -> finish(id, false)); }
         });
         ready = true;
         events.next();
-    }
-
-    private void requestFocus() {
-        // 丢弃已释放请求的迟到回调，避免打断下一轮。
-        int token = ++focusToken;
-        ducking = audio.isMusicActive();
-        focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-                .setAudioAttributes(ATTRS).setWillPauseWhenDucked(true).setAcceptsDelayedFocusGain(true)
-                .setOnAudioFocusChangeListener(change -> {
-                    if (focus != null && token == focusToken) changed(change);
-                }, main).build();
-        int result = audio.requestAudioFocus(focus);
-        if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) gain();
-        else {
-            events.retry("等待音频焦点");
-            if (result == AudioManager.AUDIOFOCUS_REQUEST_FAILED) defer();
-        }
-    }
-
-    private void gain() {
-        playback.accept(true);
-        if (!ducking) {
-            focused = true;
-            return;
-        }
-        // 只在首次取得焦点时留出降音时间，连续播报之间不插入停顿。
-        ducking = false;
-        wake.acquire(1_000L);
-        main.postDelayed(afterDuck, 200);
-    }
-
-    private void resumeSpeech() {
-        focused = true;
-        events.next();
-    }
-
-    private void cancelDuck() {
-        main.removeCallbacks(afterDuck);
-        if (current == null && wake.isHeld()) wake.release();
-    }
-
-    private void changed(int change) {
-        if (change == AudioManager.AUDIOFOCUS_GAIN) {
-            gain();
-            events.next();
-        } else if (change < 0) {
-            cancelDuck();
-            stop();
-            focused = false;
-            playback.accept(false);
-            events.retry("音频被占用");
-            // 永久丢失不会收到恢复回调，短暂丢失则等系统返还焦点。
-            if (change == AudioManager.AUDIOFOCUS_LOSS) defer();
-        }
     }
 
     void speak(String text) {
@@ -156,6 +135,8 @@ final class SpeechOutput {
         main.removeCallbacks(timeout);
         wake.acquire(31_000L);
         main.postDelayed(timeout, 30_000);
+        checkMode();
+        if (id.equals(current)) events.started();
     }
 
     private void finish(String id, boolean success) {
@@ -178,7 +159,6 @@ final class SpeechOutput {
     }
 
     private void defer() {
-        releaseFocus();
         waiting = true;
         long delay = Math.min(60_000L, 2_000L << Math.min(failures++, 5));
         main.postDelayed(() -> {
@@ -189,6 +169,7 @@ final class SpeechOutput {
 
     private void clearCurrent() {
         current = null;
+        if (!inCall) main.removeCallbacks(checkMode);
         main.removeCallbacks(timeout);
         if (wake.isHeld()) wake.release();
     }
@@ -197,15 +178,6 @@ final class SpeechOutput {
         if (current == null) return;
         clearCurrent();
         engine.stop();
-    }
-
-    void releaseFocus() {
-        if (focus == null) return;
-        cancelDuck();
-        audio.abandonAudioFocusRequest(focus);
-        focus = null;
-        focused = false;
-        playback.accept(false);
     }
 
     private void shutdown() {
@@ -218,9 +190,9 @@ final class SpeechOutput {
 
     void close() {
         closed = true;
+        if (Build.VERSION.SDK_INT >= 31) audio.removeOnModeChangedListener(listener);
         main.removeCallbacksAndMessages(null);
         stop();
-        releaseFocus();
         shutdown();
     }
 }

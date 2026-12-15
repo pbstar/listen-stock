@@ -51,6 +51,7 @@ export const port = {
   /** @param {boolean} enabled */
   screenOff: (enabled, confirmed = false) => notify(bridge => bridge.screenOff(enabled, confirmed)),
   notifications: enabled => notify(bridge => bridge.notifications(enabled)),
+  floating: enabled => notify(bridge => bridge.floating(enabled)),
   refresh: () => notify(bridge => bridge.refresh()),
   readMessages: async () => parseResult(await call(id => window.AndroidPort.change(id, 'read', ''))),
   change: (action, data) => call(id => window.AndroidPort.change(id, action,

@@ -29,6 +29,7 @@ final class MarketEngine {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService workers = Executors.newFixedThreadPool(3);
     final AlertNotifications alerts;
+    final FloatingAlert floating;
     private final WatchBook book;
     private final TradingCalendar calendar;
     private final ScreenOffMonitor screenOff;
@@ -46,6 +47,7 @@ final class MarketEngine {
     MarketEngine(Context context) {
         this.context = context;
         alerts = new AlertNotifications(context);
+        floating = new FloatingAlert(context);
         book = new WatchBook(context);
         calendar = new TradingCalendar(context);
         screenOff = new ScreenOffMonitor(context);
@@ -85,6 +87,7 @@ final class MarketEngine {
 
     void attach(Listener page) {
         listener = page;
+        floating.sync();
         calendar.refresh(new MarketTime(), workers, this::calendarUpdated);
         lifecycle();
         requestVisible(Trigger.RESUME);
@@ -107,9 +110,10 @@ final class MarketEngine {
     private void lifecycle() {
         syncScreenOff(new MarketTime());
         boolean run = listener != null || (service != null && needsBackground());
-        if (run == started) return;
+        boolean changed = run != started;
         started = run;
-        syncVoice();
+        syncOutput();
+        if (!changed) return;
         if (run) main.postDelayed(tick, INTERVAL_MS);
         else {
             main.removeCallbacks(tick);
@@ -124,18 +128,21 @@ final class MarketEngine {
         publish();
     }
 
-    private void syncVoice() {
-        if (!started || !book.voice() || !needsBackground()) {
+    void setFloating(boolean enabled) {
+        floating.setEnabled(enabled);
+        syncOutput();
+    }
+
+    private void syncOutput() {
+        if (!started || (!book.voice() && !floating.enabled()) || !needsBackground()) {
             if (announcer != null) announcer.close();
             announcer = null;
-        } else if (announcer == null) {
-            announcer = new Announcer(context, this::publish, active -> {
-                if (service != null) service.playback(active);
-            });
-        } else {
-            if (book.needsBackground()) announcer.cancelDrain();
-            announcer.retain(book);
+            if (service != null && !book.needsBackground()) service.stopSelf();
+            return;
         }
+        if (announcer == null) announcer = new Announcer(context, this::publish, floating);
+        if (book.needsBackground()) announcer.cancelDrain();
+        announcer.retain(book);
     }
 
     private void stopIdleService() {
@@ -195,10 +202,9 @@ final class MarketEngine {
         }
         if ("cancel".equals(action) && !book.needsBackground() && announcer != null) {
             announcer.drain(this::stopIdleService);
-        } else if (rulesChanged || "voice".equals(action)) syncVoice();
-        if (stocks && !before.containsAll(book.codes()) && "mine".equals(view())) {
-            request(Market.CHINA, Trigger.ENTER, new MarketTime());
-        }
+        } else if (rulesChanged || "voice".equals(action)) syncOutput();
+        boolean added = stocks && !before.containsAll(book.codes());
+        if (added && "mine".equals(view())) request(Market.CHINA, Trigger.ENTER, new MarketTime());
         publish();
         return result;
     }
@@ -284,6 +290,7 @@ final class MarketEngine {
             state.put("book", book.summary()).put("open", now.open).put("monitoring", book.needsBackground())
                     .put("cnSession", now.cnSession).put("usSession", now.us)
                     .put("screenOff", screenOff.enabled()).put("notifications", alerts.enabled())
+                    .put("floating", floating.enabled())
                     .put("speechStatus", announcer == null ? "" : announcer.status);
             listener.changed(state.toString());
         } catch (JSONException e) {

@@ -23,7 +23,6 @@ public final class ListenService extends Service {
     private static final String TIMEOUT = "monitorTimeout";
     private static final int TIMEOUT_ID = 3;
     private MarketEngine engine;
-    private boolean playing;
 
     @Override public void onCreate() {
         super.onCreate();
@@ -39,7 +38,7 @@ public final class ListenService extends Service {
             return START_NOT_STICKY;
         }
         try {
-            foreground(playing);
+            foreground();
         } catch (IllegalStateException | SecurityException e) {
             Log.w("ListenStock", "系统拒绝后台监听", e);
             stopSelf();
@@ -54,24 +53,12 @@ public final class ListenService extends Service {
         return START_NOT_STICKY;
     }
 
-    void playback(boolean active) {
-        if (playing == active) return;
-        try {
-            foreground(active);
-            playing = active;
-        } catch (IllegalStateException | SecurityException error) {
-            Log.w("ListenStock", "系统限制前台服务类型切换", error);
-        }
-    }
-
-    private void foreground(boolean active) {
+    private void foreground() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             startForeground(1, notification());
             return;
         }
-        int types = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC;
-        if (active) types |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
-        startForeground(1, notification(), types);
+        startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
     }
 
     private static PendingIntent open(Context context, boolean messages) {
