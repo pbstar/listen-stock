@@ -1,6 +1,8 @@
 import {port} from './port.js';
 import {changeCell, el, esc, fixed, pct, pctTone, updateHtml} from './ui.js';
 
+const CONCURRENCY = 3;
+
 // 商品日线按北京时间自然日缓存，切回页面时复用尚未完成的请求。
 const previous = new Map();
 
@@ -14,6 +16,18 @@ function previousChange(code, date) {
     if (value == null && previous.get(code) === entry) previous.delete(code);
   });
   return entry.request;
+}
+
+async function loadPrevious(items, date, current, draw) {
+  const queue = items.values();
+  async function worker() {
+    for (const {code} of queue) {
+      if (!current()) return;
+      await previousChange(code, date);
+      if (current()) draw();
+    }
+  }
+  await Promise.all(Array.from({length: CONCURRENCY}, worker));
 }
 
 function rows(items, s, commodity) {
@@ -41,25 +55,25 @@ export function openGlobal(state, key) {
   let visible = true, loading = false, version = 0;
   async function update(next) {
     state = next;
+    if (!visible) return;
     draw();
-    if (!commodity || loading || !visible || !state.globalDate || version === state.globalVersion) return;
+    if (!commodity || loading || !state.globalDate || !state.globalVersion || version === state.globalVersion) return;
     version = state.globalVersion;
-    loading = true;
     const date = state.globalDate;
-    for (const {code} of items) {
+    const pending = items.filter(({code}) => {
       const saved = previous.get(code);
-      if (!state.world[code] || (saved?.date === date && saved.value != null)) continue;
-      await previousChange(code, date);
-      if (!visible || state.globalDate !== date) break;
-      draw();
-    }
+      return state.world[code] && !(saved?.date === date && saved.value != null);
+    });
+    if (!pending.length) return;
+    loading = true;
+    await loadPrevious(pending, date, () => visible && state.globalDate === date, draw);
     loading = false;
-    if (visible && state.globalDate !== date) update(state);
+    if (visible && version !== state.globalVersion) update(state);
   }
   update(state);
   return {
     update,
-    show(active) { visible = active; if (active) update(state); },
+    show(active) { visible = active; version = 0; if (active) update(state); },
     close() { visible = false; },
   };
 }
