@@ -43,6 +43,6 @@
 
 Android 15 及以上版本对后台数据同步有[时长限制](https://developer.android.com/develop/background-work/services/fgs/timeout)，24 小时内累计 6 小时，回到前台会重置计时。午休期间服务仍可能计时。达到时限后监听会停止，允许后台运行通知时会收到提示。重新打开应用可查看中断时间，并按当前设置恢复监听。
 
-行情和提醒可能延迟，仅供参考，不构成投资建议。
+A 股休市日参考[深交所交易日历](https://www.szse.cn/aboutus/calendar/)。日历暂时不可用且没有缓存时，应用按周一至周五判断，节假日可能显示盘中。行情和提醒可能延迟，仅供参考，不构成投资建议。
 
 [反馈问题](https://github.com/pbstar/listen-stock/issues) · [摸鱼看盘（VS Code 版）](https://github.com/pbstar/watch-stock) · [打包指南](docs/guide.md)

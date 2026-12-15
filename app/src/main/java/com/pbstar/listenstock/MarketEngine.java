@@ -30,6 +30,7 @@ final class MarketEngine {
     private final ExecutorService workers = Executors.newFixedThreadPool(3);
     final AlertNotifications alerts;
     private final WatchBook book;
+    private final TradingCalendar calendar;
     private final ScreenOffMonitor screenOff;
     private final MarketFeed feed;
     private final Monitor monitor;
@@ -46,6 +47,7 @@ final class MarketEngine {
         this.context = context;
         alerts = new AlertNotifications(context);
         book = new WatchBook(context);
+        calendar = new TradingCalendar(context);
         screenOff = new ScreenOffMonitor(context);
         feed = new MarketFeed(context);
         monitor = new Monitor(feed, book);
@@ -83,6 +85,7 @@ final class MarketEngine {
 
     void attach(Listener page) {
         listener = page;
+        calendar.refresh(new MarketTime(), workers, this::calendarUpdated);
         lifecycle();
         requestVisible(Trigger.RESUME);
         publish();
@@ -115,6 +118,12 @@ final class MarketEngine {
         }
     }
 
+    private void calendarUpdated() {
+        if (!started) return;
+        syncScreenOff(new MarketTime());
+        publish();
+    }
+
     private void syncVoice() {
         if (!started || !book.voice() || !needsBackground()) {
             if (announcer != null) announcer.close();
@@ -141,6 +150,7 @@ final class MarketEngine {
 
     private void poll() {
         MarketTime now = new MarketTime();
+        calendar.refresh(now, workers, this::calendarUpdated);
         syncScreenOff(now);
         for (Market market : Market.values()) request(market, Trigger.POLL, now);
         if (!now.cnSession.equals(state.optString("cnSession")) || !now.us.equals(state.optString("usSession"))) {
@@ -214,18 +224,24 @@ final class MarketEngine {
         Trigger next = followUp.remove(market);
         if (!started) return;
         MarketTime end = new MarketTime();
-        boolean stale = market == Market.US && !now.us.equals(end.us);
-        if (!stale) {
-            try {
-                cache(market, rows, requested, end);
-                if (market == Market.CHINA && rows.length() > 0) process(rows, now, requested);
-            } catch (JSONException e) {
-                Log.w("ListenStock", "行情格式异常", e);
-            }
+        boolean stale = market == Market.CHINA ? !now.sameChinaSession(end)
+                : market == Market.US ? !now.us.equals(end.us) : !now.date.equals(end.date);
+        if (stale) {
+            // 时段切换后丢弃旧响应，休市时只允许可见页面补一次行情。
             publish();
+            boolean poll = listener == null || (market == Market.CHINA && end.open);
+            request(market, poll ? Trigger.POLL : Trigger.ENTER, end);
+            return;
         }
+        try {
+            cache(market, rows, requested, end);
+            if (market == Market.CHINA && rows.length() > 0) process(rows, end, requested);
+        } catch (JSONException e) {
+            Log.w("ListenStock", "行情格式异常", e);
+        }
+        publish();
         // 请求期间可能又切换了页面，只补当前仍缺少的范围。
-        if (next != null && (stale || !requested.containsAll(codes(market, next, end)))) request(market, next, end);
+        if (next != null && !requested.containsAll(codes(market, next, end))) request(market, next, end);
     }
 
     // 列表保留上一次成功报价，监控只能使用本轮返回的原始数据。
