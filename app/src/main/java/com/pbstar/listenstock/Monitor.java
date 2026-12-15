@@ -17,7 +17,7 @@ import org.json.JSONObject;
 
 final class Monitor {
     private final Map<String, Tick> prior = new HashMap<>();
-    private final Map<String, Deque<Tick>> history = new HashMap<>();
+    private final Map<String, OrderWindow> history = new HashMap<>();
     private final Map<String, RapidMoves> moves = new HashMap<>();
     private final MarketFeed feed;
     private final WatchBook book;
@@ -161,26 +161,56 @@ final class Monitor {
     }
 
     private String large(String code, Tick q) {
-        Deque<Tick> samples = history.computeIfAbsent(code, key -> new ArrayDeque<>());
-        if (!q.side.isEmpty() || q.amount <= 0) {
-            samples.clear();
-            return "";
+        return history.computeIfAbsent(code, key -> new OrderWindow()).check(q);
+    }
+
+    private static final class OrderWindow {
+        private static final int WINDOW_SECONDS = 30, TOLERANCE_SECONDS = 5, MAX_GAP_SECONDS = 10;
+        private static final double MIN_AMOUNT = 2_000_000, MIN_DELTA = 1_000_000, MIN_PRICE_CHANGE = 0.001;
+        private static final double HIGH_RATIO = 5, HIGH_DELTA = 7_000_000;
+        private static final double EXTREME_RATIO = 9, EXTREME_DELTA = 3_000_000;
+        private final Deque<Tick> samples = new ArrayDeque<>();
+        private int latest;
+
+        String check(Tick q) {
+            if (q.time <= latest) return "";
+            latest = q.time;
+            if (!q.side.isEmpty() || !Double.isFinite(q.price) || q.price <= 0
+                    || !Double.isFinite(q.amount) || q.amount <= 0) {
+                samples.clear();
+                return "";
+            }
+            Tick prev = samples.peekLast();
+            if (prev != null && (q.time - prev.time > MAX_GAP_SECONDS || q.amount < prev.amount)) samples.clear();
+            samples.addLast(q);
+            int target = q.time - WINDOW_SECONDS;
+            while (samples.getFirst().time < target - TOLERANCE_SECONDS) samples.removeFirst();
+            if (samples.getFirst().time > target + TOLERANCE_SECONDS) return "";
+            return detect(baseline(target), prev, q);
         }
-        Tick prev = samples.peekLast();
-        if (prev != null && q.time <= prev.time) return "";
-        samples.addLast(q);
-        if (samples.size() < 7) return "";
-        Tick first = samples.removeFirst();
-        int span = q.time - first.time;
-        if (span < 25 || span > 35) return "";
-        double last = q.amount - prev.amount;
-        double avg = (prev.amount - first.amount) / 5;
-        double delta = last - avg;
-        double move = Math.round((q.price - prev.price) * 1000) / 1000.0;
-        if (avg < 0 || last < 2e6 || delta < Math.max(1e6, avg) || Math.abs(move) < prev.price * 0.001) return "";
-        double ratio = avg > 0 ? last / avg : Double.POSITIVE_INFINITY;
-        boolean huge = (ratio > 5 && delta > 7e6) || (ratio > 9 && delta > 3e6);
-        return (huge ? "超大单" : "大单") + (move > 0 ? "买入" : "卖出") + "约" + AlertText.money(delta);
+
+        // 取最接近窗口起点的报价，避免手动刷新缩短统计时长。
+        private Tick baseline(int target) {
+            Tick first = samples.getFirst();
+            for (Tick tick : samples) {
+                if (Math.abs(tick.time - target) < Math.abs(first.time - target)) first = tick;
+                if (tick.time >= target) break;
+            }
+            return first;
+        }
+
+        private String detect(Tick first, Tick prev, Tick q) {
+            double last = q.amount - prev.amount;
+            if (last < MIN_AMOUNT) return "";
+            // 按此前每秒成交额折算末段基准（元），避免将报价延迟误判为放量。
+            double expected = (prev.amount - first.amount) * (q.time - prev.time) / (prev.time - first.time);
+            double delta = last - expected;
+            double move = Math.round((q.price - prev.price) * 1000) / 1000.0;
+            if (delta < Math.max(MIN_DELTA, expected) || Math.abs(move) < prev.price * MIN_PRICE_CHANGE) return "";
+            boolean huge = (last > HIGH_RATIO * expected && delta > HIGH_DELTA)
+                    || (last > EXTREME_RATIO * expected && delta > EXTREME_DELTA);
+            return (huge ? "超大单" : "大单") + (move > 0 ? "买入" : "卖出") + "约" + AlertText.money(delta);
+        }
     }
 
     private static int seconds(JSONObject q) {

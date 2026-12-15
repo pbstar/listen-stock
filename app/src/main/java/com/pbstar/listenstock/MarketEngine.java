@@ -24,6 +24,7 @@ final class MarketEngine {
     private enum Market { CHINA, US, GLOBAL }
     private enum Trigger { POLL, ENTER, RESUME, MANUAL }
 
+    // 快速涨跌基准允许偏差 5 秒，大单监控在相邻报价超过 10 秒时重置。
     private static final int INTERVAL_MS = 5000;
     private final Context context;
     private final Handler main = new Handler(Looper.getMainLooper());
