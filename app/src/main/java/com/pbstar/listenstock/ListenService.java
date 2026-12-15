@@ -7,17 +7,21 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
+import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 public final class ListenService extends Service {
     private static final String STOP = "com.pbstar.listenstock.action.STOP";
     private static final String CHANNEL = "background";
+    private static final String TIMEOUT = "monitorTimeout";
+    private static final int TIMEOUT_ID = 3;
     private MarketEngine engine;
     private boolean playing;
 
@@ -34,7 +38,18 @@ public final class ListenService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        foreground(playing);
+        try {
+            foreground(playing);
+        } catch (IllegalStateException | SecurityException e) {
+            Log.w("ListenStock", "系统拒绝后台监听", e);
+            stopSelf();
+            Toast.makeText(this, "系统限制了后台运行，当前仅前台更新", Toast.LENGTH_LONG).show();
+            return START_NOT_STICKY;
+        }
+        if (!engine.needsBackground()) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         engine.background(this);
         return START_NOT_STICKY;
     }
@@ -104,7 +119,35 @@ public final class ListenService extends Service {
         }
     }
 
-    @Override public void onTimeout(int startId, int type) { stopSelf(); }
+    @Override public void onTimeout(int startId, int type) {
+        // 系统只给几秒钟退出，先停止服务。行情通知关闭时仍可通过后台运行渠道告知中断。
+        stopSelf();
+        MarketTime now = new MarketTime();
+        String time = now.date + " " + now.clock;
+        getSharedPreferences("listen", MODE_PRIVATE).edit().putString(TIMEOUT, time).apply();
+        Log.w("ListenStock", "后台监听达到系统时限，已停止，类型 " + type);
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (!manager.areNotificationsEnabled()) return;
+        Notification note = new Notification.Builder(this, CHANNEL)
+                .setContentTitle("后台监听已停止")
+                .setContentText("已达到系统后台运行时限，点此打开应用恢复监听")
+                .setSmallIcon(R.drawable.quote_mark).setAutoCancel(true)
+                .setContentIntent(open(this, false)).build();
+        try {
+            manager.notify(TIMEOUT_ID, note);
+        } catch (SecurityException ignored) {
+            // 返回应用时仍会提示。
+        }
+    }
+
+    static void showLastTimeout(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences("listen", MODE_PRIVATE);
+        String time = prefs.getString(TIMEOUT, null);
+        if (time == null) return;
+        context.getSystemService(NotificationManager.class).cancel(TIMEOUT_ID);
+        Toast.makeText(context, "上次监听于 " + time + " 达到系统后台时限，已中断", Toast.LENGTH_LONG).show();
+        prefs.edit().remove(TIMEOUT).apply();
+    }
 
     @Override public void onDestroy() {
         engine.background(null);

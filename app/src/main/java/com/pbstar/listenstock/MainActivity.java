@@ -252,6 +252,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        ListenService.showLastTimeout(this);
         if (awaitingNotifications) {
             awaitingNotifications = false;
             if (!engine.alerts.confirm()) emit("window.portError('未获得行情提醒权限，系统通知未开启')");

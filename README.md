@@ -39,6 +39,8 @@
 - **只看通知**　关掉首页扬声器，打开「设置」里的「系统通知」并允许通知。监控分组保持开启。
 - **回看错过的提醒**　点首页的铃铛，查看最近 200 条消息。关闭语音和系统通知后，已开启的监控仍会记录消息。
 
+Android 15 及以上版本对后台数据同步有[时长限制](https://developer.android.com/develop/background-work/services/fgs/timeout)，24 小时内累计 6 小时，回到前台会重置计时。午休期间服务仍可能计时。达到时限后监听会停止，允许后台运行通知时会收到提示。重新打开应用可查看中断时间，并按当前设置恢复监听。
+
 行情和提醒可能延迟，仅供参考，不构成投资建议。
 
 [反馈问题](https://github.com/pbstar/listen-stock/issues) · [摸鱼看盘（VS Code 版）](https://github.com/pbstar/watch-stock) · [打包指南](docs/guide.md)
