@@ -53,12 +53,27 @@ final class WatchBook {
         return watches(key, message.optString("type")) && (!"mine".equals(key) || codes().contains(code));
     }
 
+    private boolean watchesAll(String key) {
+        JSONObject rule = group(key);
+        return rule.optBoolean("rapid") || rule.optBoolean("timed") ||
+                ("mine".equals(key) && (rule.optBoolean("large") || rule.optBoolean("lock")));
+    }
+
     boolean monitors(String key) {
         boolean mine = "mine".equals(key);
         if (!enabled(key) || (mine && codes.isEmpty())) return false;
-        JSONObject rule = group(key);
-        return rule.optBoolean("rapid") || rule.optBoolean("timed") || (mine &&
-                (rule.optBoolean("large") || rule.optBoolean("lock") || rule.optBoolean("alarm")));
+        return watchesAll(key) || (mine && group(key).optBoolean("alarm") && alarms().length() > 0);
+    }
+
+    void addMonitoredStocks(Set<String> target) {
+        if (!monitors("mine")) return;
+        if (watchesAll("mine")) {
+            target.addAll(codes);
+            return;
+        }
+        // 闹钟只能关联自选标的，移出自选时会同步删除。
+        JSONArray pending = alarms();
+        for (int i = 0; i < pending.length(); i++) target.add(pending.optJSONObject(i).optString("code"));
     }
 
     boolean needsBackground() {

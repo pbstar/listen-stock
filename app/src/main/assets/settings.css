@@ -4,6 +4,7 @@ header + .section-title { margin-top: 2px; }
 .monitor { padding-block: 0; }
 
 .monitor > label { padding-block: 14px; }
+.monitor > label > h2 { flex: 1; min-width: 0; }
 .monitor input[type=checkbox] {
   accent-color: var(--accent);
   flex: none;

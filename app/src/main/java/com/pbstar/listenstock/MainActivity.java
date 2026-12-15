@@ -2,14 +2,14 @@ package com.pbstar.listenstock;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.provider.Settings;
+import android.util.Log;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
@@ -21,9 +21,9 @@ import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.util.Collections;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -37,16 +37,14 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
     private boolean ready;
     private boolean backgroundFailed;
     private boolean resumed;
-    private boolean awaitingBattery;
-    private boolean awaitingNotifications;
+    private AlertPermissions permissions;
     private String quoteView = "mine";
     private OnBackInvokedCallback back;
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
-        awaitingNotifications = saved != null && saved.getBoolean("awaitingNotifications");
-        awaitingBattery = saved != null && saved.getBoolean("awaitingBattery");
         engine = ((ListenApp) getApplication()).engine;
+        permissions = new AlertPermissions(this, engine, this::emit, saved);
         page = new WebView(this);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
                 | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
@@ -107,24 +105,19 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
                 new ByteArrayInputStream(new byte[0]));
     }
 
-    private void setNotifications(boolean enabled) {
-        if (!resumed || awaitingNotifications) return;
-        try {
-            awaitingNotifications = enabled && !engine.alerts.request(this);
-            if (!awaitingNotifications) engine.alerts.setEnabled(enabled);
-        } catch (ActivityNotFoundException | SecurityException e) {
-            emit("window.portError('请在系统设置中允许摸鱼听盘发送行情提醒')");
-        }
-        engine.publish();
+    private void emit(String script) {
+        if (page != null) page.evaluateJavascript(script, null);
     }
 
-    private void emit(String script) {
-        if (!isDestroyed()) page.evaluateJavascript(script, null);
+    private void onPage(Runnable action) {
+        runOnUiThread(() -> {
+            if (page != null) action.run();
+        });
     }
 
     private final class Bridge {
         @JavascriptInterface public void ready() {
-            runOnUiThread(() -> {
+            onPage(() -> {
                 ready = true;
                 engine.publish();
                 if (backgroundFailed) warnBackground();
@@ -133,7 +126,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         }
 
         @JavascriptInterface public void screen(boolean handleBack, String view) {
-            runOnUiThread(() -> {
+            onPage(() -> {
                 setHandlesBack(handleBack);
                 if (quoteView.equals(view)) return;
                 quoteView = view;
@@ -142,58 +135,50 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         }
 
         @JavascriptInterface public void screenOff(boolean enabled, boolean confirmed) {
-            runOnUiThread(() -> {
-                if (!resumed) return;
-                if (!enabled || engine.screenOffAllowed()) engine.screenOff(enabled);
-                else if (confirmed) openBatterySettings();
-                else emit("window.portBattery()");
+            onPage(() -> {
+                if (resumed) permissions.screenOff(enabled, confirmed);
             });
         }
 
         @JavascriptInterface public void notifications(boolean enabled) {
-            runOnUiThread(() -> setNotifications(enabled));
+            onPage(() -> {
+                if (resumed) permissions.notifications(enabled);
+            });
         }
 
-        @JavascriptInterface public void refresh() { runOnUiThread(engine::refresh); }
+        @JavascriptInterface public void floating(boolean enabled) {
+            onPage(() -> {
+                if (resumed) permissions.floating(enabled);
+            });
+        }
+
+        @JavascriptInterface public void refresh() { onPage(engine::refresh); }
 
         @JavascriptInterface public void change(String id, String action, String data) {
-            runOnUiThread(() -> {
+            onPage(() -> {
+                String response = null;
                 try {
                     boolean monitoring = engine.needsBackground();
-                    String response = engine.change(action, data);
-                    if (resumed && monitoring != engine.needsBackground()) syncBackground();
-                    result(id, response);
-                } catch (JSONException e) {
-                    result(id, null);
+                    response = engine.change(action, data);
+                    if (monitoring != engine.needsBackground() && (monitoring || resumed)) syncBackground();
+                } catch (JSONException | RuntimeException e) {
+                    Log.w("ListenStock", "页面操作失败", e);
                 }
+                result(id, response);
             });
         }
 
         @JavascriptInterface public void query(String id, String type, String key) {
-            io.execute(() -> {
-                try {
-                    result(id, queryData(type, key));
-                } catch (IOException | JSONException | RuntimeException e) {
-                    result(id, null);
-                }
-            });
+            try {
+                io.execute(() -> result(id, engine.query(type, key)));
+            } catch (RejectedExecutionException e) {
+                result(id, null);
+            }
         }
-    }
-
-    private String queryData(String type, String key) throws IOException, JSONException {
-        if ("search".equals(type) && key.length() <= 40) return MarketApi.search(key).toString();
-        if ("previous".equals(type)) return engine.previousChange(key);
-        if (!MarketApi.valid(key)) return null;
-        if ("minutes".equals(type)) return MarketApi.minutes(key).toString();
-        if ("detail".equals(type)) {
-            return MarketApi.quotes(Collections.singleton(key), true, new MarketTime())
-                    .getJSONObject(key).toString();
-        }
-        return null;
     }
 
     private void result(String id, String value) {
-        runOnUiThread(() -> emit("window.portResult && window.portResult(" + JSONObject.quote(id) + ","
+        onPage(() -> emit("window.portResult && window.portResult(" + JSONObject.quote(id) + ","
                 + (value == null ? "null" : JSONObject.quote(value)) + ")"));
     }
 
@@ -234,33 +219,22 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         else super.onBackPressed();
     }
 
-    private void openBatterySettings() {
-        try {
-            startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
-            awaitingBattery = true;
-        } catch (ActivityNotFoundException | SecurityException e) {
-            emit("window.portError('请在系统设置中为摸鱼听盘选择「不优化」或「允许后台耗电」，再开启此开关')");
-        }
+    @Override protected void onSaveInstanceState(Bundle state) {
+        permissions.save(state);
+        super.onSaveInstanceState(state);
     }
 
-    @Override protected void onSaveInstanceState(Bundle state) {
-        state.putBoolean("awaitingNotifications", awaitingNotifications);
-        state.putBoolean("awaitingBattery", awaitingBattery);
-        super.onSaveInstanceState(state);
+    @Override protected void onStart() {
+        super.onStart();
+        engine.floating.pageStarted();
     }
 
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
-        if (awaitingNotifications) {
-            awaitingNotifications = false;
-            if (!engine.alerts.confirm()) emit("window.portError('未获得行情提醒权限，系统通知未开启')");
-        }
+        ListenService.showLastTimeout(this);
+        permissions.confirm();
         engine.attach(this);
-        if (awaitingBattery) {
-            awaitingBattery = false;
-            if (!engine.screenOff(true)) emit("window.portError('未检测到后台耗电授权，锁屏持续监听未开启')");
-        }
         openMessages();
         if (ready) emit("window.portVisibility(true)");
         syncBackground();
@@ -290,10 +264,17 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         super.onPause();
     }
 
+    @Override protected void onStop() {
+        engine.floating.pageStopped(isChangingConfigurations());
+        super.onStop();
+    }
+
     @Override protected void onDestroy() {
         io.shutdownNow();
         page.removeJavascriptInterface("AndroidPort");
+        if (page.getParent() instanceof ViewGroup) ((ViewGroup) page.getParent()).removeView(page);
         page.destroy();
+        page = null;
         super.onDestroy();
     }
 }

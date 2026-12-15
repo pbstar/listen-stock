@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.time.YearMonth;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -23,6 +24,7 @@ final class MarketApi {
     private static final Pattern CODE = Pattern.compile("(sh|sz|bj)[0-9]{6}");
     private static final String SEARCH = "https://suggest3.sinajs.cn/suggest/"
             + "type=11,12,13,14,15,21,22,23,24,25,31,32,33,34,35&key=";
+    private static final String CALENDAR = "https://www.szse.cn/api/report/exchange/onepersistenthour/monthList?month=";
 
     static boolean valid(String code) {
         return code != null && CODE.matcher(code).matches();
@@ -34,7 +36,8 @@ final class MarketApi {
         http.setReadTimeout(4500);
         http.setUseCaches(false);
         http.setRequestProperty("User-Agent", "Mozilla/5.0 AppleWebKit/537.36");
-        http.setRequestProperty("Referer", url.contains("sinajs.cn/") || url.contains("finance.sina.com.cn/")
+        if (url.startsWith(CALENDAR)) http.setRequestProperty("Referer", "https://www.szse.cn/");
+        else http.setRequestProperty("Referer", url.contains("sinajs.cn/") || url.contains("finance.sina.com.cn/")
                 ? "https://finance.sina.com.cn/" : "https://gu.qq.com/");
         try (BufferedReader input = new BufferedReader(new InputStreamReader(http.getInputStream(), charset))) {
             StringBuilder data = new StringBuilder();
@@ -43,6 +46,21 @@ final class MarketApi {
         } finally {
             http.disconnect();
         }
+    }
+
+    // 严格按当月自然日顺序读取，避免缺行或错月使后续日期的交易标记错位。
+    static String tradingDays(YearMonth month) throws IOException, JSONException {
+        JSONArray days = new JSONObject(get(CALENDAR + month, "UTF-8")).getJSONArray("data");
+        if (days.length() != month.lengthOfMonth()) return null;
+        StringBuilder flags = new StringBuilder();
+        for (int i = 0; i < days.length(); i++) {
+            JSONObject day = days.getJSONObject(i);
+            if (!month.atDay(i + 1).toString().equals(day.getString("jyrq"))) return null;
+            String flag = day.getString("jybz");
+            if (!"0".equals(flag) && !"1".equals(flag)) return null;
+            flags.append(flag);
+        }
+        return flags.toString();
     }
 
     static JSONArray search(String key) throws IOException, JSONException {

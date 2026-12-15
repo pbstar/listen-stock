@@ -4,21 +4,31 @@ import android.content.Context;
 import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
+import android.os.Handler;
+import android.os.Looper;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
-import java.util.function.Consumer;
+import java.util.function.Predicate;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events {
     private static final int TOP_MOVES = 3;
+    private static final long DRAIN_TIMEOUT_MS = 60_000L;
     private final AudioManager audio;
-    private final SpeechOutput speech;
+    private final Context context;
+    private final FloatingAlert floating;
+    private final Runnable silentDone = this::completed;
+    private SpeechOutput speech;
+    private String sentence;
+    private boolean voice;
     private final Runnable update;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private Runnable drained;
     private final Deque<Line> queue = new ArrayDeque<>();
     private List<Line> playing = Collections.emptyList();
     private int round;
@@ -46,10 +56,6 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
             return now - message.optLong("time") > lifetime;
         }
 
-        boolean allowed(WatchBook book) {
-            return book.allows(message, item.optString("code"));
-        }
-
         boolean supersededBy(Line other) {
             String type = message.optString("type");
             if (!type.equals(other.message.optString("type"))) return false;
@@ -63,15 +69,35 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
         }
     }
 
-    Announcer(Context context, Runnable update, Consumer<Boolean> playback) {
+    Announcer(Context context, Runnable update, FloatingAlert floating) {
+        this.context = context;
+        this.floating = floating;
         this.update = update;
         audio = context.getSystemService(AudioManager.class);
-        audio.registerAudioDeviceCallback(this, null);
-        speech = new SpeechOutput(context, this, playback);
+    }
+
+    private void setVoice(boolean enabled) {
+        if (voice == enabled) return;
+        voice = enabled;
+        paused = false;
+        setStatus("");
+        if (enabled) {
+            if (!playing.isEmpty()) {
+                for (int i = playing.size() - 1; i >= 0; i--) queue.addFirst(playing.get(i));
+                stopCurrent();
+                lastReportRound = 0;
+            }
+            audio.registerAudioDeviceCallback(this, main);
+            speech = new SpeechOutput(context, this, audio);
+        } else {
+            closeSpeech();
+            if (!playing.isEmpty()) silent();
+        }
     }
 
     void accept(JSONArray messages) {
-        if (paused) return;
+        if (paused && !floating.enabled()) return;
+        floating.incoming();
         round++;
         for (int i = 0; i < messages.length(); i++) {
             JSONObject message = messages.optJSONObject(i);
@@ -79,6 +105,21 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
             else enqueueAlert(message);
         }
         next();
+    }
+
+    boolean draining() { return drained != null; }
+
+    void cancelDrain() {
+        if (drained != null) main.removeCallbacks(drained);
+        drained = null;
+    }
+
+    // 最后一个闹钟已移除，等本轮播完再停服务。通话或引擎持续不可用时避免无限等待。
+    void drain(Runnable done) {
+        cancelDrain();
+        drained = done;
+        if (queue.isEmpty() && playing.isEmpty()) done.run();
+        else main.postDelayed(done, DRAIN_TIMEOUT_MS);
     }
 
     private void enqueueAlert(JSONObject message) {
@@ -99,27 +140,51 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
 
     // 关闭某一类监控时，只撤掉这一类待播和正在播报的提醒。
     void retain(WatchBook book) {
-        queue.removeIf(line -> !line.allowed(book));
-        if (playing.stream().anyMatch(line -> !line.allowed(book))) {
-            stopCurrent();
-        }
+        setVoice(book.voice());
+        Predicate<Line> disabled = line -> !book.allows(line.message, line.item.optString("code"));
+        queue.removeIf(disabled);
+        if (playing.stream().anyMatch(disabled)) stopCurrent();
         next();
     }
 
     @Override public void next() {
-        if (paused || !playing.isEmpty()) return;
+        if (!playing.isEmpty()) return;
+        if (speech == null && !floating.enabled()) queue.clear();
         long now = System.currentTimeMillis();
         queue.removeIf(line -> line.expired(now));
         if (queue.isEmpty()) {
-            speech.releaseFocus();
-            setStatus("");
+            if (!paused) setStatus("");
+            floating.finish();
+            if (draining()) drained.run();
             return;
         }
-        if (!speech.prepare()) return;
-        setStatus("");
-        playing = take(queue.removeFirst());
-        speech.speak(text(playing));
+        if (speech != null && !speech.prepare()) {
+            floating.finish();
+            return;
+        }
+        if (!paused) setStatus("");
+        // 价格闹钟排在待播队列前面，不打断当前句，同类闹钟保持先后顺序。
+        Line first = queue.stream().filter(line -> "alarm".equals(line.message.optString("type")))
+                .findFirst().orElse(queue.getFirst());
+        queue.remove(first);
+        playing = take(first);
+        sentence = text(playing);
+        if (speech == null) silent();
+        else speech.speak(sentence);
     }
+
+    private void silent() {
+        long duration = Math.max(2400L, sentence.length() * 200L);
+        floating.start(sentence, duration);
+        main.removeCallbacks(silentDone);
+        main.postDelayed(silentDone, duration);
+    }
+
+    @Override public void started() {
+        floating.start(sentence, Math.max(1500L, sentence.length() * 165L));
+    }
+
+    @Override public void progress(int offset) { floating.progress(offset); }
 
     // 等到出队再合并，关闭监控或移除自选后，数量和排名仍与待播标的一致。
     private List<Line> take(Line first) {
@@ -163,6 +228,7 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
 
     @Override public void completed() {
         playing = Collections.emptyList();
+        if (draining() && !queue.isEmpty()) drain(drained);
         next();
     }
 
@@ -173,6 +239,7 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
     }
 
     @Override public void retry(String reason) {
+        floating.finish();
         setStatus(reason + "，将自动重试");
         // 中断时同标的可能已有更新，不能让旧内容覆盖新行情。
         for (int i = playing.size() - 1; i >= 0; i--) {
@@ -188,18 +255,31 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
 
     private void stopCurrent() {
         playing = Collections.emptyList();
-        speech.stop();
+        main.removeCallbacks(silentDone);
+        if (speech != null) speech.stop();
+        floating.finish();
+    }
+
+    private void closeSpeech() {
+        if (speech == null) return;
+        audio.unregisterAudioDeviceCallback(this);
+        speech.close();
+        speech = null;
     }
 
     private void interrupted(String reason) {
         paused = true;
-        queue.clear();
-        stopCurrent();
-        speech.close();
+        closeSpeech();
         setStatus(reason + "，重新开启语音可恢复");
+        if (floating.enabled() && !playing.isEmpty()) silent();
+        else {
+            stopCurrent();
+            next();
+        }
     }
 
     @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) {
+        if (speech == null) return;
         for (AudioDeviceInfo device : removed) {
             int type = device.getType();
             if (device.isSink() && (type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
@@ -212,9 +292,9 @@ final class Announcer extends AudioDeviceCallback implements SpeechOutput.Events
     }
 
     void close() {
+        cancelDrain();
         queue.clear();
-        playing = Collections.emptyList();
-        audio.unregisterAudioDeviceCallback(this);
-        speech.close();
+        stopCurrent();
+        closeSpeech();
     }
 }

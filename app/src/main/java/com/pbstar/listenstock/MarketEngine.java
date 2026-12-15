@@ -4,7 +4,7 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
-import java.io.IOException;
+import com.pbstar.listenstock.MarketFeed.Market;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.Iterator;
@@ -21,15 +21,17 @@ final class MarketEngine {
         String quoteView();
         void changed(String state);
     }
-    private enum Market { CHINA, US, GLOBAL }
     private enum Trigger { POLL, ENTER, RESUME, MANUAL }
 
+    // 快速涨跌基准允许偏差 5 秒，大单监控在相邻报价超过 10 秒时重置。
     private static final int INTERVAL_MS = 5000;
     private final Context context;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService workers = Executors.newFixedThreadPool(3);
     final AlertNotifications alerts;
+    final FloatingAlert floating;
     private final WatchBook book;
+    private final TradingCalendar calendar;
     private final ScreenOffMonitor screenOff;
     private final MarketFeed feed;
     private final Monitor monitor;
@@ -45,7 +47,9 @@ final class MarketEngine {
     MarketEngine(Context context) {
         this.context = context;
         alerts = new AlertNotifications(context);
+        floating = new FloatingAlert(context);
         book = new WatchBook(context);
+        calendar = new TradingCalendar(context);
         screenOff = new ScreenOffMonitor(context);
         feed = new MarketFeed(context);
         monitor = new Monitor(feed, book);
@@ -58,7 +62,7 @@ final class MarketEngine {
         }
     }
 
-    boolean needsBackground() { return book.needsBackground(); }
+    boolean needsBackground() { return book.needsBackground() || (announcer != null && announcer.draining()); }
 
     boolean screenOffAllowed() { return screenOff.allowed(); }
 
@@ -70,7 +74,7 @@ final class MarketEngine {
     }
 
     private void syncScreenOff(MarketTime now) {
-        screenOff.sync(service != null && needsBackground(), now);
+        screenOff.sync(service != null && book.needsBackground(), now);
     }
 
     void resumePolling() {
@@ -79,13 +83,12 @@ final class MarketEngine {
         poll();
     }
 
-    String previousChange(String code) throws IOException, JSONException {
-        if (!code.startsWith("hf_") || !feed.global.contains(code)) return null;
-        return MarketApi.previousChange(code, new MarketTime().date);
-    }
+    String query(String type, String key) { return feed.query(type, key); }
 
     void attach(Listener page) {
         listener = page;
+        floating.sync();
+        calendar.refresh(new MarketTime(), workers, this::calendarUpdated);
         lifecycle();
         requestVisible(Trigger.RESUME);
         publish();
@@ -107,9 +110,10 @@ final class MarketEngine {
     private void lifecycle() {
         syncScreenOff(new MarketTime());
         boolean run = listener != null || (service != null && needsBackground());
-        if (run == started) return;
+        boolean changed = run != started;
         started = run;
-        syncVoice();
+        syncOutput();
+        if (!changed) return;
         if (run) main.postDelayed(tick, INTERVAL_MS);
         else {
             main.removeCallbacks(tick);
@@ -118,25 +122,42 @@ final class MarketEngine {
         }
     }
 
-    private void syncVoice() {
-        if (!started || !book.voice() || !needsBackground()) {
-            if (announcer != null) announcer.close();
-            announcer = null;
-        } else if (announcer == null) {
-            announcer = new Announcer(context, this::publish, active -> {
-                if (service != null) service.playback(active);
-            });
-        } else {
-            announcer.retain(book);
-        }
+    private void calendarUpdated() {
+        if (!started) return;
+        syncScreenOff(new MarketTime());
+        publish();
     }
 
-    private String view() {
-        return listener == null ? "" : listener.quoteView();
+    void setFloating(boolean enabled) {
+        floating.setEnabled(enabled);
+        syncOutput();
     }
+
+    private void syncOutput() {
+        if (!started || (!book.voice() && !floating.enabled()) || !needsBackground()) {
+            if (announcer != null) announcer.close();
+            announcer = null;
+            if (service != null && !book.needsBackground()) service.stopSelf();
+            return;
+        }
+        if (announcer == null) announcer = new Announcer(context, this::publish, floating);
+        if (book.needsBackground()) announcer.cancelDrain();
+        announcer.retain(book);
+    }
+
+    private void stopIdleService() {
+        if (book.needsBackground()) return;
+        if (announcer != null) announcer.close();
+        announcer = null;
+        if (service != null) service.stopSelf();
+        publish();
+    }
+
+    private String view() { return listener == null ? "" : listener.quoteView(); }
 
     private void poll() {
         MarketTime now = new MarketTime();
+        calendar.refresh(now, workers, this::calendarUpdated);
         syncScreenOff(now);
         for (Market market : Market.values()) request(market, Trigger.POLL, now);
         if (!now.cnSession.equals(state.optString("cnSession")) || !now.us.equals(state.optString("usSession"))) {
@@ -174,15 +195,16 @@ final class MarketEngine {
         boolean stocks = "stocks".equals(action);
         Set<String> before = stocks ? book.codes() : null;
         String result = book.change(action, json);
-        boolean rulesChanged = stocks || "monitor".equals(action);
+        boolean rulesChanged = stocks || "monitor".equals(action) || "alarm".equals(action) || "cancel".equals(action);
         if (rulesChanged) {
             monitor.retain();
             syncScreenOff(new MarketTime());
         }
-        if (rulesChanged || "voice".equals(action)) syncVoice();
-        if (stocks && !before.containsAll(book.codes()) && "mine".equals(view())) {
-            request(Market.CHINA, Trigger.ENTER, new MarketTime());
-        }
+        if ("cancel".equals(action) && !book.needsBackground() && announcer != null) {
+            announcer.drain(this::stopIdleService);
+        } else if (rulesChanged || "voice".equals(action)) syncOutput();
+        boolean added = stocks && !before.containsAll(book.codes());
+        if (added && "mine".equals(view())) request(Market.CHINA, Trigger.ENTER, new MarketTime());
         publish();
         return result;
     }
@@ -198,19 +220,9 @@ final class MarketEngine {
         }
         pending.put(market, wanted);
         workers.execute(() -> {
-            JSONObject rows = fetch(market, wanted, now);
+            JSONObject rows = feed.fetch(market, wanted, now);
             main.post(() -> received(market, rows, now));
         });
-    }
-
-    private JSONObject fetch(Market market, Set<String> wanted, MarketTime now) {
-        try {
-            if (market == Market.CHINA) return feed.china(wanted, now);
-            if (market == Market.US) return feed.weighted(wanted, now);
-            return MarketApi.quotes(wanted, false, now);
-        } catch (IOException | JSONException | RuntimeException e) {
-            return new JSONObject();
-        }
     }
 
     private void received(Market market, JSONObject rows, MarketTime now) {
@@ -218,18 +230,24 @@ final class MarketEngine {
         Trigger next = followUp.remove(market);
         if (!started) return;
         MarketTime end = new MarketTime();
-        boolean stale = market == Market.US && !now.us.equals(end.us);
-        if (!stale) {
-            try {
-                cache(market, rows, requested, end);
-                if (market == Market.CHINA && rows.length() > 0) process(rows, now, requested);
-            } catch (JSONException e) {
-                Log.w("ListenStock", "行情格式异常", e);
-            }
+        boolean stale = market == Market.CHINA ? !now.sameChinaSession(end)
+                : market == Market.US ? !now.us.equals(end.us) : !now.date.equals(end.date);
+        if (stale) {
+            // 时段切换后丢弃旧响应，休市时只允许可见页面补一次行情。
             publish();
+            boolean poll = listener == null || (market == Market.CHINA && end.open);
+            request(market, poll ? Trigger.POLL : Trigger.ENTER, end);
+            return;
         }
+        try {
+            cache(market, rows, requested, end);
+            if (market == Market.CHINA && rows.length() > 0) process(rows, end, requested);
+        } catch (JSONException e) {
+            Log.w("ListenStock", "行情格式异常", e);
+        }
+        publish();
         // 请求期间可能又切换了页面，只补当前仍缺少的范围。
-        if (next != null && (stale || !requested.containsAll(codes(market, next, end)))) request(market, next, end);
+        if (next != null && !requested.containsAll(codes(market, next, end))) request(market, next, end);
     }
 
     // 列表保留上一次成功报价，监控只能使用本轮返回的原始数据。
@@ -259,15 +277,20 @@ final class MarketEngine {
         if (messages.length() == 0) return;
         if (alerts.enabled()) ListenService.notifyAlerts(context, messages);
         if (announcer != null) announcer.accept(messages);
+        if (book.needsBackground()) return;
+        syncScreenOff(now);
+        if (announcer == null) stopIdleService();
+        else announcer.drain(this::stopIdleService);
     }
 
     void publish() {
         if (listener == null) return;
         MarketTime now = new MarketTime();
         try {
-            state.put("book", book.summary()).put("open", now.open).put("monitoring", needsBackground())
+            state.put("book", book.summary()).put("open", now.open).put("monitoring", book.needsBackground())
                     .put("cnSession", now.cnSession).put("usSession", now.us)
                     .put("screenOff", screenOff.enabled()).put("notifications", alerts.enabled())
+                    .put("floating", floating.enabled())
                     .put("speechStatus", announcer == null ? "" : announcer.status);
             listener.changed(state.toString());
         } catch (JSONException e) {

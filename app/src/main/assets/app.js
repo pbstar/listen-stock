@@ -1,4 +1,4 @@
-import {port} from './port.js';
+import {parseResult, port} from './port.js';
 import {el, field, openDialog, toast} from './ui.js';
 import {home, updateHome} from './home.js';
 import {openGlobal} from './global.js';
@@ -124,7 +124,8 @@ function saveSort(key, value) {
 async function change(action, data) {
   const ok = await port.change(action, data);
   if (action === 'monitor' && screen === 'settings') syncSettings(state);
-  if (!ok) toast('保存失败，请检查配置后重试');
+  if (ok === undefined) toast('保存超时，请先核对结果，避免重复操作');
+  else if (!ok) toast('未能确认保存结果，请先核对设置');
   return !!ok;
 }
 
@@ -132,8 +133,10 @@ async function toggleVoice() {
   const enabled = !state.book.voice;
   if (!await change('voice', {enabled})) return;
   if (enabled && !state.monitoring) {
-    return toast(state.book.monitor.mine.enabled && !stocks().length
-      ? '语音已开启，请先将标的加入自选' : '语音已开启，请在设置中启用监控');
+    const mine = state.book.monitor.mine;
+    if (mine.enabled && !stocks().length) return toast('语音已开启，请先将标的加入自选');
+    if (mine.enabled && mine.alarm && !state.book.alarms.length) return toast('语音已开启，请在设置中添加价格闹钟');
+    return toast('语音已开启，请在设置中启用监控');
   }
   toast(enabled ? '已开启监控语音播报' : '已关闭语音播报');
 }
@@ -202,7 +205,7 @@ const actions = {
     controller = openGlobal(state, key);
     el('rows').scrollTop = 0;
   },
-  refresh: () => { port.refresh(); controller?.refresh?.(); toast('正在更新行情'); },
+  refresh: () => { toast('正在更新行情'); port.refresh(); controller?.refresh?.(); },
 };
 
 page.addEventListener('pointerdown', event => {
@@ -229,11 +232,12 @@ page.addEventListener('click', event => {
 page.addEventListener('change', event => {
   const input = event.target;
   if (!(input instanceof HTMLInputElement)) return;
-  if (['screenOff', 'notifications', 'voice'].includes(input.id)) {
+  if (['screenOff', 'notifications', 'voice', 'floating'].includes(input.id)) {
     const enabled = input.checked;
     input.checked = !enabled;
     if (input.id === 'voice') return toggleVoice();
     if (input.id === 'notifications') return port.notifications(enabled);
+    if (input.id === 'floating') return port.floating(enabled);
     return port.screenOff(enabled);
   }
   const {group, option} = input.dataset;
@@ -264,7 +268,12 @@ page.addEventListener('submit', event => {
   if (id === 'alarmForm') addAlarm(state, change);
 });
 
-window.portState = json => { state = JSON.parse(json); sync(); };
+window.portState = json => {
+  const next = parseResult(json);
+  if (!next) return toast('行情状态解析失败，请刷新重试');
+  state = next;
+  sync();
+};
 window.portVisibility = visible => controller?.show(visible);
 window.portMessages = () => go('bell');
 window.portBack = back;
