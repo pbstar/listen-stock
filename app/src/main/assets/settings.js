@@ -131,10 +131,10 @@ function switchRow(id, title, hint) {
 export function settings(s) {
   return header('设置') + `
     <h2 class="section-title">提醒与后台运行</h2>
-    <p class="tip">语音、浮窗和系统通知可单独开启，也可同时开启。</p>
+    <p class="tip">语音、浮窗和系统通知可单独或同时开启。要收到行情提醒，还需在下方「分组监控」中启用相应项目。</p>
     <section class="panel monitor">
       ${switchRow('voice', '语音播报', '朗读行情提醒，与首页扬声器图标同步')}
-      ${switchRow('floating', '浮窗播报', '仅在后台显示，有提醒时展开，播完收起')}
+      ${switchRow('floating', '浮窗播报', '交易时段在后台显示，收到提醒时自动展开')}
       ${switchRow('notifications', '系统通知', '在通知栏显示行情提醒')}
       ${switchRow('screenOff', '锁屏持续监听', '锁屏后继续监控行情，会增加耗电量')}
     </section>

@@ -29,6 +29,7 @@ final class FloatingAlert {
     private static final String KEY = "floatingAlert";
     private final Context app;
     private final SharedPreferences prefs;
+    private final FloatingSchedule schedule;
     private WindowManager windows;
     private LinearLayout card;
     private TickerText content;
@@ -43,6 +44,7 @@ final class FloatingAlert {
     FloatingAlert(Context context) {
         app = context.getApplicationContext();
         prefs = app.getSharedPreferences("listen", Context.MODE_PRIVATE);
+        schedule = new FloatingSchedule(app, this::syncWindow);
         topOffset = dp(63);
     }
 
@@ -62,26 +64,34 @@ final class FloatingAlert {
         return false;
     }
 
-    // 开关与窗口分开管理，回到应用只移除窗口，不打断正在播报的内容。
+    // 休市只隐藏窗口，保留用户的开关和拖动位置。
     void sync() {
         enabled = prefs.getBoolean(KEY, false) && allowed();
         if (!enabled) {
             folded = false;
-            dismiss();
+            schedule.setActive(false);
         }
     }
 
     void pageStarted() {
         visiblePages++;
-        dismiss();
+        schedule.setActive(false);
     }
 
     // 权限弹窗和分屏都可能让页面暂停，等页面完全不可见再显示浮窗。
     void pageStopped(boolean changingConfigurations) {
         visiblePages--;
-        if (visiblePages > 0 || changingConfigurations || card != null) return;
+        if (visiblePages > 0 || changingConfigurations) return;
         sync();
-        if (!enabled) return;
+        schedule.setActive(enabled);
+    }
+
+    void syncWindow() {
+        if (!schedule.shouldShow(text != null)) dismiss();
+        else if (card == null && allowed()) show();
+    }
+
+    private void show() {
         try {
             Context context = windowContext();
             windows = context.getSystemService(WindowManager.class);
@@ -151,7 +161,8 @@ final class FloatingAlert {
         position = 0;
         startedAt = SystemClock.uptimeMillis();
         duration = millis;
-        render();
+        if (card == null) syncWindow();
+        else render();
     }
 
     void progress(int offset) {
@@ -162,6 +173,7 @@ final class FloatingAlert {
 
     void finish() {
         text = null;
+        syncWindow();
         render();
     }
 

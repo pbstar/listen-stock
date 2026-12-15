@@ -123,8 +123,8 @@ final class MarketEngine {
     }
 
     private void calendarUpdated() {
-        if (!started) return;
-        syncScreenOff(new MarketTime());
+        floating.syncWindow();
+        if (started) syncScreenOff(new MarketTime());
         publish();
     }
 
