@@ -9,7 +9,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.util.Log;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
@@ -21,9 +23,9 @@ import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.util.Collections;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -119,12 +121,18 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
     }
 
     private void emit(String script) {
-        if (!isDestroyed()) page.evaluateJavascript(script, null);
+        if (page != null) page.evaluateJavascript(script, null);
+    }
+
+    private void onPage(Runnable action) {
+        runOnUiThread(() -> {
+            if (page != null) action.run();
+        });
     }
 
     private final class Bridge {
         @JavascriptInterface public void ready() {
-            runOnUiThread(() -> {
+            onPage(() -> {
                 ready = true;
                 engine.publish();
                 if (backgroundFailed) warnBackground();
@@ -133,7 +141,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         }
 
         @JavascriptInterface public void screen(boolean handleBack, String view) {
-            runOnUiThread(() -> {
+            onPage(() -> {
                 setHandlesBack(handleBack);
                 if (quoteView.equals(view)) return;
                 quoteView = view;
@@ -142,7 +150,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         }
 
         @JavascriptInterface public void screenOff(boolean enabled, boolean confirmed) {
-            runOnUiThread(() -> {
+            onPage(() -> {
                 if (!resumed) return;
                 if (!enabled || engine.screenOffAllowed()) engine.screenOff(enabled);
                 else if (confirmed) openBatterySettings();
@@ -151,49 +159,36 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         }
 
         @JavascriptInterface public void notifications(boolean enabled) {
-            runOnUiThread(() -> setNotifications(enabled));
+            onPage(() -> setNotifications(enabled));
         }
 
-        @JavascriptInterface public void refresh() { runOnUiThread(engine::refresh); }
+        @JavascriptInterface public void refresh() { onPage(engine::refresh); }
 
         @JavascriptInterface public void change(String id, String action, String data) {
-            runOnUiThread(() -> {
+            onPage(() -> {
+                String response = null;
                 try {
                     boolean monitoring = engine.needsBackground();
-                    String response = engine.change(action, data);
+                    response = engine.change(action, data);
                     if (monitoring != engine.needsBackground() && (monitoring || resumed)) syncBackground();
-                    result(id, response);
-                } catch (JSONException e) {
-                    result(id, null);
+                } catch (JSONException | RuntimeException e) {
+                    Log.w("ListenStock", "页面操作失败", e);
                 }
+                result(id, response);
             });
         }
 
         @JavascriptInterface public void query(String id, String type, String key) {
-            io.execute(() -> {
-                try {
-                    result(id, queryData(type, key));
-                } catch (IOException | JSONException | RuntimeException e) {
-                    result(id, null);
-                }
-            });
+            try {
+                io.execute(() -> result(id, engine.query(type, key)));
+            } catch (RejectedExecutionException e) {
+                result(id, null);
+            }
         }
-    }
-
-    private String queryData(String type, String key) throws IOException, JSONException {
-        if ("search".equals(type) && key.length() <= 40) return MarketApi.search(key).toString();
-        if ("previous".equals(type)) return engine.previousChange(key);
-        if (!MarketApi.valid(key)) return null;
-        if ("minutes".equals(type)) return MarketApi.minutes(key).toString();
-        if ("detail".equals(type)) {
-            return MarketApi.quotes(Collections.singleton(key), true, new MarketTime())
-                    .getJSONObject(key).toString();
-        }
-        return null;
     }
 
     private void result(String id, String value) {
-        runOnUiThread(() -> emit("window.portResult && window.portResult(" + JSONObject.quote(id) + ","
+        onPage(() -> emit("window.portResult && window.portResult(" + JSONObject.quote(id) + ","
                 + (value == null ? "null" : JSONObject.quote(value)) + ")"));
     }
 
@@ -294,7 +289,9 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
     @Override protected void onDestroy() {
         io.shutdownNow();
         page.removeJavascriptInterface("AndroidPort");
+        if (page.getParent() instanceof ViewGroup) ((ViewGroup) page.getParent()).removeView(page);
         page.destroy();
+        page = null;
         super.onDestroy();
     }
 }

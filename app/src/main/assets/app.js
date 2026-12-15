@@ -1,4 +1,4 @@
-import {port} from './port.js';
+import {parseResult, port} from './port.js';
 import {el, field, openDialog, toast} from './ui.js';
 import {home, updateHome} from './home.js';
 import {openGlobal} from './global.js';
@@ -124,7 +124,8 @@ function saveSort(key, value) {
 async function change(action, data) {
   const ok = await port.change(action, data);
   if (action === 'monitor' && screen === 'settings') syncSettings(state);
-  if (!ok) toast('保存失败，请检查配置后重试');
+  if (ok === undefined) toast('保存超时，请先核对结果，避免重复操作');
+  else if (!ok) toast('未能确认保存结果，请先核对设置');
   return !!ok;
 }
 
@@ -204,7 +205,7 @@ const actions = {
     controller = openGlobal(state, key);
     el('rows').scrollTop = 0;
   },
-  refresh: () => { port.refresh(); controller?.refresh?.(); toast('正在更新行情'); },
+  refresh: () => { toast('正在更新行情'); port.refresh(); controller?.refresh?.(); },
 };
 
 page.addEventListener('pointerdown', event => {
@@ -266,7 +267,12 @@ page.addEventListener('submit', event => {
   if (id === 'alarmForm') addAlarm(state, change);
 });
 
-window.portState = json => { state = JSON.parse(json); sync(); };
+window.portState = json => {
+  const next = parseResult(json);
+  if (!next) return toast('行情状态解析失败，请刷新重试');
+  state = next;
+  sync();
+};
 window.portVisibility = visible => controller?.show(visible);
 window.portMessages = () => go('bell');
 window.portBack = back;

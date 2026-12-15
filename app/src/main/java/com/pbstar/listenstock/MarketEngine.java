@@ -4,7 +4,7 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
-import java.io.IOException;
+import com.pbstar.listenstock.MarketFeed.Market;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.Iterator;
@@ -21,7 +21,6 @@ final class MarketEngine {
         String quoteView();
         void changed(String state);
     }
-    private enum Market { CHINA, US, GLOBAL }
     private enum Trigger { POLL, ENTER, RESUME, MANUAL }
 
     // 快速涨跌基准允许偏差 5 秒，大单监控在相邻报价超过 10 秒时重置。
@@ -80,10 +79,7 @@ final class MarketEngine {
         poll();
     }
 
-    String previousChange(String code) throws IOException, JSONException {
-        if (!code.startsWith("hf_") || !feed.global.contains(code)) return null;
-        return MarketApi.previousChange(code, new MarketTime().date);
-    }
+    String query(String type, String key) { return feed.query(type, key); }
 
     void attach(Listener page) {
         listener = page;
@@ -208,19 +204,9 @@ final class MarketEngine {
         }
         pending.put(market, wanted);
         workers.execute(() -> {
-            JSONObject rows = fetch(market, wanted, now);
+            JSONObject rows = feed.fetch(market, wanted, now);
             main.post(() -> received(market, rows, now));
         });
-    }
-
-    private JSONObject fetch(Market market, Set<String> wanted, MarketTime now) {
-        try {
-            if (market == Market.CHINA) return feed.china(wanted, now);
-            if (market == Market.US) return feed.weighted(wanted, now);
-            return MarketApi.quotes(wanted, false, now);
-        } catch (IOException | JSONException | RuntimeException e) {
-            return new JSONObject();
-        }
     }
 
     private void received(Market market, JSONObject rows, MarketTime now) {

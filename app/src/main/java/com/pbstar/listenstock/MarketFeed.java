@@ -1,6 +1,7 @@
 package com.pbstar.listenstock;
 
 import android.content.Context;
+import android.util.Log;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -14,6 +15,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 final class MarketFeed {
+    enum Market { CHINA, US, GLOBAL }
     final JSONObject catalog;
     final Map<String, String> indices = new LinkedHashMap<>();
     final Map<String, String> sectors = new LinkedHashMap<>();
@@ -75,7 +77,41 @@ final class MarketFeed {
         return "sectors".equals(view) ? america : constituents.getOrDefault(view, Collections.emptySet());
     }
 
-    JSONObject china(Set<String> codes, MarketTime now) throws IOException, JSONException {
+    String query(String type, String key) {
+        try {
+            return queryData(type, key);
+        } catch (IOException | JSONException | RuntimeException e) {
+            Log.w("ListenStock", "页面查询失败", e);
+            return null;
+        }
+    }
+
+    private String queryData(String type, String key) throws IOException, JSONException {
+        if ("search".equals(type) && key.length() <= 40) return MarketApi.search(key).toString();
+        if ("previous".equals(type)) {
+            if (!key.startsWith("hf_") || !global.contains(key)) return null;
+            return MarketApi.previousChange(key, new MarketTime().date);
+        }
+        if (!MarketApi.valid(key)) return null;
+        if ("minutes".equals(type)) return MarketApi.minutes(key).toString();
+        if ("detail".equals(type)) {
+            return MarketApi.quotes(Collections.singleton(key), true, new MarketTime())
+                    .getJSONObject(key).toString();
+        }
+        return null;
+    }
+
+    JSONObject fetch(Market market, Set<String> wanted, MarketTime now) {
+        try {
+            if (market == Market.CHINA) return china(wanted, now);
+            if (market == Market.US) return weighted(wanted, now);
+            return MarketApi.quotes(wanted, false, now);
+        } catch (IOException | JSONException | RuntimeException e) {
+            return new JSONObject();
+        }
+    }
+
+    private JSONObject china(Set<String> codes, MarketTime now) throws IOException, JSONException {
         JSONObject rows;
         try {
             rows = MarketApi.quotes(codes, now.morningAuction, now);
@@ -97,7 +133,7 @@ final class MarketFeed {
     }
 
     // 仅使用本轮有行情且有市值的成分，按市值平方根加权，降低超大市值公司的影响。
-    JSONObject weighted(Set<String> codes, MarketTime now) throws IOException, JSONException {
+    private JSONObject weighted(Set<String> codes, MarketTime now) throws IOException, JSONException {
         JSONObject quotes = MarketApi.quotes(codes, false, now);
         JSONObject result = new JSONObject();
         for (Map.Entry<String, Set<String>> sector : constituents.entrySet()) {
