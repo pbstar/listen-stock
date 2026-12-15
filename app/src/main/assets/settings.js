@@ -1,7 +1,7 @@
 import {action, codeText, confirmDialog, decimals, el, esc, field, header, icon, label, openDialog, price, toast, updateHtml} from './ui.js';
 
 const groups = {indices: '大盘', sectors: '板块', mine: '自选'};
-const scope = {indices: '五大指数', sectors: '仅 A 股板块 ETF', mine: '自选标的与价格闹钟'};
+const scope = {indices: '首页五大指数', sectors: '仅 A 股板块 ETF', mine: '自选列表中的标的'};
 const directions = [{value: 'above', title: '涨至'}, {value: 'below', title: '跌至'}];
 const pickerDialog = () => /** @type {HTMLDialogElement} */ (el('settingsPicker'));
 
@@ -13,7 +13,7 @@ function option(key, item, title, hint = '') {
 }
 
 function timedOption(key) {
-  const hint = key === 'sectors' ? '涨跌幅前 3 名和后 3 名' : '逐只播报涨跌幅';
+  const hint = key === 'sectors' ? '按涨跌幅播报前 3 名和后 3 名' : '逐一播报涨跌幅';
   const trigger = picker(key, groups[key] + '播报间隔', {value: '', title: '播报间隔'}, '<b></b>');
   return option(key, 'timed', '定时播报', hint) +
     `<div class="interval" id="${key}Interval" hidden>${trigger}</div>`;
@@ -21,8 +21,10 @@ function timedOption(key) {
 
 function monitorPanel(s, key) {
   const {halfMinute, minute} = s.thresholds[key];
-  const hint = `30 秒涨跌 ${halfMinute}% 或 1 分钟涨跌 ${minute}%`;
-  const extra = key === 'mine' ? option(key, 'large', '大单监控') + option(key, 'lock', '封单监控') +
+  const hint = `30 秒涨跌幅达 ${halfMinute}% 或 1 分钟达 ${minute}%`;
+  const extra = key === 'mine' ?
+    option(key, 'large', '大单监控', '成交额突增且价格明显变动时提醒') +
+    option(key, 'lock', '封单监控', '涨跌停、开板或封单金额明显变化时提醒') +
     option(key, 'alarm', '价格闹钟', '<span id="alarmStatus"></span>') : '';
   return `<section class="panel monitor group">
     <label class="line"><h2>${groups[key]}<small>${scope[key]}</small></h2>
@@ -117,7 +119,7 @@ function alarmList(s, active) {
 export function batteryDialog() {
   return confirmDialog('开启锁屏持续监听？',
     `<strong>在「所有应用」中找到「摸鱼听盘」</strong>
-    选择「不优化」或「允许后台耗电」并确认。返回听盘后，系统检查通过就会自动开启。`, '去设置');
+    选择「不优化耗电」或「允许后台耗电」并确认。授权后返回应用，锁屏监听会自动开启。`, '去设置');
 }
 
 function switchRow(id, title, hint) {
@@ -129,16 +131,17 @@ function switchRow(id, title, hint) {
 export function settings(s) {
   return header('设置') + `
     <h2 class="section-title">提醒与后台运行</h2>
+    <p class="tip">语音、浮窗和系统通知可单独开启，也可同时开启。</p>
     <section class="panel monitor">
-      ${switchRow('voice', '语音播报', '与首页扬声器同步，通话时暂停')}
-      ${switchRow('floating', '浮窗播报', '仅在后台显示，关闭语音播报也能看提醒')}
-      ${switchRow('notifications', '系统通知', '在通知栏显示行情提醒，关闭后仍保留消息')}
-      ${switchRow('screenOff', '锁屏持续监听', '需选择「允许后台耗电」，开启后会增加耗电')}
+      ${switchRow('voice', '语音播报', '朗读行情提醒，与首页扬声器图标同步')}
+      ${switchRow('floating', '浮窗播报', '仅在后台显示，有提醒时展开，播完收起')}
+      ${switchRow('notifications', '系统通知', '在通知栏显示行情提醒')}
+      ${switchRow('screenOff', '锁屏持续监听', '锁屏后继续监控行情，会增加耗电量')}
     </section>
     <h2 class="section-title">分组监控</h2>
-    <p class="tip">开启后在交易时段监控所选项目。</p>
+    <p class="tip">开启分组后，仅在 A 股交易时段监控勾选的项目。</p>
     ${Object.keys(groups).map(key => monitorPanel(s, key)).join('')}
-    <p class="tip">定时播报从开启或开盘时起计时，午休后重新计时。</p>
+    <p class="tip">定时播报从 09:30 和 13:00 开始计时。盘中开启或调整播报间隔后重新计时。</p>
     <dialog id="settingsPicker" aria-labelledby="pickerTitle"></dialog>`;
 }
 
@@ -173,8 +176,8 @@ export function updateSettings(s) {
   }
   const {enabled, alarm} = s.book.monitor.mine;
   const count = s.book.alarms.length;
-  el('alarmStatus').textContent = enabled && alarm ? `${count} 个待触发 · 到价提醒一次` :
-    count ? `已暂停 · 保留 ${count} 个闹钟` : '开启后可添加到价提醒';
+  el('alarmStatus').textContent = !count ? '每个闹钟到价时只提醒一次' :
+    enabled && alarm ? `${count} 个待触发 · 到价提醒一次` : `已暂停 · 保留 ${count} 个闹钟`;
   updateHtml(el('alarms'), alarmList(s, enabled && alarm));
   updatePrice(s);
 }

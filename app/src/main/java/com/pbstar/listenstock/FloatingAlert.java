@@ -115,7 +115,13 @@ final class FloatingAlert {
         LinearLayout row = new Card(context);
         row.setGravity(Gravity.CENTER_VERTICAL);
         ImageView icon = new ImageView(context);
-        icon.setImageResource(R.mipmap.launcher);
+        // 桌面图标的形状由系统决定，浮窗单独使用圆形背景。
+        GradientDrawable circle = (GradientDrawable) context.getDrawable(R.drawable.launcher_background).mutate();
+        circle.setShape(GradientDrawable.OVAL);
+        icon.setBackground(circle);
+        icon.setImageResource(R.drawable.quote_mark);
+        int inset = dp(5);
+        icon.setPadding(inset, inset, inset, inset);
         icon.setContentDescription("摸鱼听盘");
         row.addView(icon, dp(38), dp(38));
         content = new TickerText(context);
