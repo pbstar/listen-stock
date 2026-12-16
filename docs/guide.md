@@ -14,6 +14,16 @@
 
 [Gradle 配置](../app/build.gradle) 中的 `applicationId`、`namespace` 和 Java 包名统一为 `cn.pbstar.listenstock`。
 
+### 离线回归测试
+
+准备好 JDK、Python 和下文的二维码工具后，在项目根目录运行以下命令。测试使用本地样例，不启动应用或访问发布仓库。
+
+```sh
+python3 -B -m unittest discover -s tests
+```
+
+维护板块时，同步修改 [market.json](../app/src/main/assets/market.json) 的 `sectors` 和摸鱼看盘的 `src/sectors.json`。两个仓库放在同一目录下时，运行 `python3 -B -m unittest discover -s tests -k sector -v` 即可核对板块顺序、名称、ETF 和美股代表股。单独检出听盘时会跳过跨仓库比对。
+
 ## 发布正式版
 
 发布者需要 Python 3.9+、Git 2.31+、正式签名文件和发布权限。生成和校验二维码可用 `qrencode` 或 macOS 的 Xcode 命令行工具。跨环境复核时，非 macOS 系统建议配合 `zbarimg` 解码。请勿将令牌、签名文件或密码提交到 Git。
