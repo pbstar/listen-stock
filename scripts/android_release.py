@@ -14,6 +14,7 @@ from cnb import APK_LIMIT, VERSION, require, sha256
 OUTPUT = Path.home() / "Downloads/listen-stock-releases"
 KEY = Path.home() / ".android/listen-stock-release/listen-stock-release.p12"
 APPLICATION_ID = "cn.pbstar.listenstock"
+MIN_SDK = 33
 # 固定正式签名证书的 SHA-256，不能从待发包动态推断。
 CERT = "425c7d90ce5d426d2dfdc880048cf289bec48201c66d4a0f183ba105aad0953d"
 
@@ -66,7 +67,7 @@ def verify(apk, version, code):
     fields = dict(re.findall(r"(\w+)='([^']*)'", package[1]))
     require(fields.get("name") == APPLICATION_ID, f"APK 包名不符，预期为 {APPLICATION_ID}")
     require(fields.get("versionCode") == str(code) and fields.get("versionName") == version
-            and sdk_level[1] == "28", "版本或最低系统要求不符")
+            and int(sdk_level[1]) == MIN_SDK, "版本或最低系统要求不符")
     require(0 < apk.stat().st_size <= APK_LIMIT, "APK 须大于 0 且不超过 64 MiB")
     return apk.read_bytes()
 
@@ -95,7 +96,7 @@ class Build:
         self.tag = "v" + version
 
     def metadata(self, data, code):
-        return dict(applicationId=APPLICATION_ID, versionCode=code, versionName=self.version, minSdk=28,
+        return dict(applicationId=APPLICATION_ID, versionCode=code, versionName=self.version, minSdk=MIN_SDK,
                     size=len(data), sha256=sha256(data), repo=self.cnb.repo, hosts=self.cnb.hosts,
                     sourceCommit=self.commit)
 

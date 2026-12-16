@@ -8,7 +8,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.os.Build;
 import android.provider.Settings;
 
 final class AlertNotifications {
@@ -44,11 +43,12 @@ final class AlertNotifications {
     boolean request(Activity activity) {
         if (allowed()) return true;
         SharedPreferences history = activity.getPreferences(Context.MODE_PRIVATE);
-        if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED && (!history.getBoolean("asked", false)
-                || activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) {
+        String permission = Manifest.permission.POST_NOTIFICATIONS;
+        if (activity.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED
+                && (!history.getBoolean("asked", false)
+                || activity.shouldShowRequestPermissionRationale(permission))) {
             history.edit().putBoolean("asked", true).apply();
-            activity.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+            activity.requestPermissions(new String[]{permission}, 1);
         } else {
             Intent settings = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
             if (manager.areNotificationsEnabled() && channelBlocked()) {

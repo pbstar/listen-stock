@@ -5,12 +5,12 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Insets;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -40,7 +40,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
     private boolean resumed;
     private AlertPermissions permissions;
     private String quoteView = "mine";
-    private OnBackInvokedCallback back;
+    private final OnBackInvokedCallback back = () -> emit("window.portBack()");
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -48,12 +48,13 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         updater = ((ListenApp) getApplication()).updater;
         permissions = new AlertPermissions(this, engine, this::emit, saved);
         page = new WebView(this);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-                | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         getWindow().setStatusBarColor(PAGE_COLOR);
         getWindow().setNavigationBarColor(PAGE_COLOR);
         configurePage();
         setContentView(pageContainer());
+        int lightBars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        getWindow().getInsetsController().setSystemBarsAppearance(lightBars, lightBars);
         page.loadUrl("https://" + HOST + "/index.html");
     }
 
@@ -62,15 +63,13 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         root.setBackgroundColor(PAGE_COLOR);
         root.addView(page);
         // 让外层布局缩小 WebView 的实际可视区域，网页滚动时也不会进入状态栏。
-        if (Build.VERSION.SDK_INT >= 30) {
-            getWindow().setDecorFitsSystemWindows(false);
-            root.setOnApplyWindowInsetsListener((view, insets) -> {
-                Insets safe = insets.getInsets(WindowInsets.Type.systemBars()
-                        | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
-                return WindowInsets.CONSUMED;
-            });
-        }
+        getWindow().setDecorFitsSystemWindows(false);
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            Insets safe = insets.getInsets(WindowInsets.Type.systemBars()
+                    | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+            return WindowInsets.CONSUMED;
+        });
         return root;
     }
 
@@ -216,20 +215,9 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
     private void setHandlesBack(boolean enabled) {
         if (handlesBack == enabled) return;
         handlesBack = enabled;
-        if (Build.VERSION.SDK_INT < 33) return;
-        if (back == null) back = this::backInPage;
         if (enabled) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT, back);
         else getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(back);
-    }
-
-    private void backInPage() { emit("window.portBack()"); }
-
-    // 部分系统仍会分发旧版返回事件，弹窗和子页都交给页面处理。
-    @SuppressLint("GestureBackNavigation")
-    @Override public void onBackPressed() {
-        if (handlesBack) backInPage();
-        else super.onBackPressed();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {

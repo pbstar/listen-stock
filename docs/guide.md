@@ -10,7 +10,7 @@
 ./gradlew :app:assembleDebug :app:lintDebug
 ```
 
-调试包位于 `app/build/outputs/apk/debug/app-debug.apk`。页面资源随 APK 打包。调试签名与正式签名不同，请勿用调试包覆盖正式版。
+应用最低支持 Android 13（API 33）。调试包位于 `app/build/outputs/apk/debug/app-debug.apk`。页面资源随 APK 打包。调试签名与正式签名不同，请勿用调试包覆盖正式版。
 
 [Gradle 配置](../app/build.gradle) 中的 `applicationId`、`namespace` 和 Java 包名统一为 `cn.pbstar.listenstock`。探测和正式发布共用包名、版本、最低系统要求和签名的校验逻辑。构建记录 `build.json` 包含应用 ID。
 
