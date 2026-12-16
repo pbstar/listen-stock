@@ -208,6 +208,11 @@ main:not([data-screen]) { padding-bottom: 0; }
 @keyframes pulse { to { transform: scaleY(.35); opacity: .45; } }
 
 .monitor { padding-block: 0; margin-bottom: 10px; }
+.monitor fieldset > .line ~ .line,
+.alarm-row + .alarm-row {
+  border-top: 1px dashed var(--edge);
+  border-image: repeating-linear-gradient(90deg, #adb3cb 0 7px, transparent 7px 12px) 1 0 0;
+}
 
 .monitor > label { padding-block: 12px; }
 .monitor > label > h2 { flex: 1; min-width: 0; }

@@ -8,7 +8,6 @@
   border-top: 1px solid var(--edge);
 }
 .monitor fieldset:disabled { display: none; }
-.monitor fieldset > .line ~ .line { border-top: 1px dashed var(--edge); }
 .monitor fieldset label { padding-block: 10px; }
 .interval { margin-bottom: 10px; }
 .interval .picker { width: 100%; font-size: 14px; }

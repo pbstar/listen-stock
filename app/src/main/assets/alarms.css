@@ -12,14 +12,16 @@ main[data-screen="alarms"] { padding-bottom: 84px; }
 #alarmList .empty { gap: 8px; }
 #alarmList .empty .icon { width: 32px; height: 32px; margin-bottom: 8px; }
 .alarm-stock { padding-block: 0 4px; }
-.alarm-stock > div:first-child { padding-block: 14px; }
+.alarm-stock > div:first-child {
+  padding-block: 14px;
+  border-bottom: 1px solid var(--edge);
+}
 .alarm-stock h2 { overflow-wrap: anywhere; }
 .alarm-stock strong { text-align: right; font-size: 16px; font-weight: 600; }
 .alarm-stock small { margin-top: 2px; }
 .alarm-row {
   min-height: 52px;
   padding-left: 12px;
-  border-top: 1px solid var(--edge);
 }
 .alarm-row span:first-child { flex: 1; overflow-wrap: anywhere; }
 .alarm-row span + span { font-size: 14px; }
