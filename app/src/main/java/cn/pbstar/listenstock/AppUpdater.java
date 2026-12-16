@@ -22,7 +22,11 @@ final class AppUpdater {
     private final File directory;
     private MainActivity page;
     private UpdateRelease release;
-    private String phase = "idle", message;
+    private enum Phase {
+        IDLE, CHECKING, AVAILABLE, DOWNLOADING, READY, INSTALLING, LATEST, INCOMPATIBLE, ERROR
+    }
+    private Phase phase = Phase.IDLE;
+    private String message;
     private long received;
     private volatile int downloadId;
     private boolean manual, awaitingPermission;
@@ -34,7 +38,7 @@ final class AppUpdater {
         directory = new File(context.getCacheDir(), "updates");
         release = history.cached();
         restore();
-        File keep = "ready".equals(phase) ? file(release) : null;
+        File keep = phase == Phase.READY ? file(release) : null;
         worker.execute(() -> clean(keep));
     }
 
@@ -49,11 +53,11 @@ final class AppUpdater {
     }
 
     private void restore() {
-        if (release == null) phase = "idle";
-        else if (release.versionCode <= BuildConfig.VERSION_CODE) phase = "latest";
-        else if (release.minSdk > Build.VERSION.SDK_INT) phase = "incompatible";
-        else if (file(release).isFile()) phase = "ready";
-        else phase = "available";
+        if (release == null) phase = Phase.IDLE;
+        else if (release.versionCode <= BuildConfig.VERSION_CODE) phase = Phase.LATEST;
+        else if (release.minSdk > Build.VERSION.SDK_INT) phase = Phase.INCOMPATIBLE;
+        else if (file(release).isFile()) phase = Phase.READY;
+        else phase = Phase.AVAILABLE;
     }
 
     void attach(MainActivity activity) {
@@ -80,7 +84,7 @@ final class AppUpdater {
             case "cancel": cancel(); break;
             case "install": install(true); break;
             case "skip": case "later":
-                if (!"available".equals(phase)) return;
+                if (phase != Phase.AVAILABLE) return;
                 history.dismiss(release.versionCode, "skip".equals(action));
                 manual = false;
                 publish();
@@ -89,10 +93,10 @@ final class AppUpdater {
     }
 
     private boolean busy() {
-        return "checking".equals(phase) || "downloading".equals(phase) || "installing".equals(phase);
+        return phase == Phase.CHECKING || phase == Phase.DOWNLOADING || phase == Phase.INSTALLING;
     }
 
-    private void show(String next, String note) {
+    private void show(Phase next, String note) {
         phase = next;
         message = note;
         publish();
@@ -101,10 +105,10 @@ final class AppUpdater {
     private void publish() {
         if (page == null) return;
         try {
-            boolean available = "available".equals(phase);
+            boolean available = phase == Phase.AVAILABLE;
             boolean hidden = available && !manual && (!history.fresh() || history.skipped(release.versionCode));
             JSONObject data = new JSONObject().put("current", BuildConfig.VERSION_NAME)
-                    .put("phase", hidden ? "idle" : phase).put("message", message)
+                    .put("phase", (hidden ? Phase.IDLE : phase).name().toLowerCase(java.util.Locale.ROOT)).put("message", message)
                     .put("prompt", available && !hidden && !manual && history.mayPrompt(release.versionCode));
             if (release != null && !hidden) {
                 data.put("versionCode", release.versionCode).put("versionName", release.versionName)
@@ -116,12 +120,12 @@ final class AppUpdater {
 
     private void check(boolean requested) {
         if (busy()) {
-            if (requested && "checking".equals(phase)) manual = true;
+            if (requested && phase == Phase.CHECKING) manual = true;
             publish();
             return;
         }
         manual = requested;
-        show("checking", null);
+        show(Phase.CHECKING, null);
         worker.execute(() -> {
             try {
                 UpdateRelease next = source.check();
@@ -138,14 +142,14 @@ final class AppUpdater {
         received = 0;
         message = null;
         restore();
-        File keep = "ready".equals(phase) ? file(next) : null;
+        File keep = phase == Phase.READY ? file(next) : null;
         worker.execute(() -> clean(keep));
         publish();
     }
 
     private void checkFailed(Exception error) {
         history.failed();
-        if (manual) show("error", problem(error));
+        if (manual) show(Phase.ERROR, problem(error));
         else {
             restore();
             publish();
@@ -157,12 +161,12 @@ final class AppUpdater {
     }
 
     private void download() {
-        if (!"available".equals(phase)) return;
+        if (phase != Phase.AVAILABLE) return;
         history.dismiss(release.versionCode, false);
         int id = ++downloadId;
         UpdateRelease target = release;
         received = 0;
-        show("downloading", null);
+        show(Phase.DOWNLOADING, null);
         worker.execute(() -> fetch(id, target));
     }
 
@@ -175,7 +179,7 @@ final class AppUpdater {
         } catch (IOException | RuntimeException e) {
             partial.delete();
             main.post(() -> {
-                if (downloadId == id) show("error", problem(e));
+                if (downloadId == id) show(Phase.ERROR, problem(e));
             });
         }
     }
@@ -191,34 +195,34 @@ final class AppUpdater {
             partial.delete();
             return;
         }
-        if (partial.renameTo(file(target))) show("ready", null);
+        if (partial.renameTo(file(target))) show(Phase.READY, null);
         else {
             partial.delete();
-            show("error", "无法保存安装包，请重新下载");
+            show(Phase.ERROR, "无法保存安装包，请重新下载");
         }
     }
 
     private void cancel() {
-        if (!"downloading".equals(phase)) return;
+        if (phase != Phase.DOWNLOADING) return;
         downloadId++;
         received = 0;
-        show("available", null);
+        show(Phase.AVAILABLE, null);
     }
 
     private void install(boolean mayRequest) {
-        if (!"ready".equals(phase)) return;
+        if (phase != Phase.READY) return;
         try {
             if (installer.allowed()) {
                 UpdateRelease target = release;
-                show("installing", "正在复核版本和签名，请稍候");
+                show(Phase.INSTALLING, "正在复核版本和签名，请稍候");
                 worker.execute(() -> prepare(target));
             } else if (mayRequest) {
                 awaitingPermission = true;
                 installer.requestPermission(page);
-            } else show("ready", "未获得安装权限，可稍后继续");
+            } else show(Phase.READY, "未获得安装权限，可稍后继续");
         } catch (RuntimeException e) {
             awaitingPermission = false;
-            show("ready", "请在系统设置中允许摸鱼听盘安装应用");
+            show(Phase.READY, "请在系统设置中允许摸鱼听盘安装应用");
         }
     }
 
@@ -232,21 +236,21 @@ final class AppUpdater {
                 return;
             }
         } catch (IOException | RuntimeException e) {
-            main.post(() -> show("error", problem(e)));
+            main.post(() -> show(Phase.ERROR, problem(e)));
             return;
         }
         try {
             source.verify(target, apk);
         } catch (IOException | RuntimeException e) {
             apk.delete();
-            main.post(() -> show("error", problem(e)));
+            main.post(() -> show(Phase.ERROR, problem(e)));
             return;
         }
         try {
             int id = installer.stage(apk);
             main.post(() -> commit(id));
         } catch (IOException | RuntimeException e) {
-            main.post(() -> show("ready", "无法准备安装，请检查剩余空间后重试"));
+            main.post(() -> show(Phase.READY, "无法准备安装，请检查剩余空间后重试"));
         }
     }
 
@@ -254,19 +258,19 @@ final class AppUpdater {
         try {
             if (page != null && installer.allowed()) {
                 installer.commit(id);
-                show("installing", "请在系统安装页确认更新");
+                show(Phase.INSTALLING, "请在系统安装页确认更新");
                 main.postDelayed(() -> {
-                    if (installer.expired(id)) show("ready", "安装确认超时，可重新尝试");
+                    if (installer.expired(id)) show(Phase.READY, "安装确认超时，可重新尝试");
                 }, 5 * 60_000L);
                 return;
             }
         } catch (IOException | RuntimeException ignored) { }
         installer.abandon(id);
-        show("ready", "未能启动安装，请回到应用后重试");
+        show(Phase.READY, "未能启动安装，请回到应用后重试");
     }
 
     void installResult(Intent intent) {
         String error = installer.result(page, intent);
-        if (error != null) show("ready", error);
+        if (error != null) show(Phase.READY, error);
     }
 }

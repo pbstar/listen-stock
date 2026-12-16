@@ -2,9 +2,8 @@ plugins {
     id 'com.android.application' version '9.5.3'
 }
 
-def baseVersionCode = 14
-def releaseCode = providers.gradleProperty('releaseCode').getOrElse(baseVersionCode.toString()).toInteger()
-def releaseName = providers.gradleProperty('releaseName').getOrElse('0.14')
+def releaseCode = providers.gradleProperty('releaseCode').getOrElse('1').toInteger()
+def releaseName = providers.gradleProperty('releaseName').getOrElse('dev')
 def distribution = new Properties()
 rootProject.file('cnb.properties').withInputStream { distribution.load(it) }
 def repo = providers.gradleProperty('cnbRepo').orElse(providers.environmentVariable('CNB_REPO'))
@@ -12,6 +11,7 @@ def repo = providers.gradleProperty('cnbRepo').orElse(providers.environmentVaria
 def hosts = providers.gradleProperty('cnbHosts').orElse(providers.environmentVariable('CNB_HOSTS'))
         .getOrElse(distribution.CNB_HOSTS)
 
+if (releaseName == 'dev') repo = ''
 if (repo && !(repo ==~ /[a-zA-Z0-9_-][a-zA-Z0-9_.-]*(\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)+/)) {
     throw new GradleException('CNB_REPO 请填写组织/仓库，不含域名')
 }
@@ -20,18 +20,18 @@ if (hosts && !(hosts ==~ /[a-zA-Z0-9.-]+(,[a-zA-Z0-9.-]+)*/)) {
 }
 
 android {
-    namespace 'cn.pbstar.listenstock'
-    compileSdk 37
+    namespace = 'cn.pbstar.listenstock'
+    compileSdk = 37
     buildFeatures {
-        buildConfig true
+        buildConfig = true
     }
 
     defaultConfig {
-        applicationId 'cn.pbstar.listenstock'
-        minSdk 33
-        targetSdk 37
-        versionCode releaseCode
-        versionName releaseName
+        applicationId = 'cn.pbstar.listenstock'
+        minSdk = 33
+        targetSdk = 37
+        versionCode = releaseCode
+        versionName = releaseName
         buildConfigField 'String', 'CNB_REPO', '"' + repo + '"'
         buildConfigField 'String', 'CNB_HOSTS', '"' + hosts + '"'
     }
