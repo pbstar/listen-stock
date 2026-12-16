@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path("scripts").resolve()))
 from android_release import download_qr, verify_qr
 from cnb import ReleaseError, sha256
 from distribution import Distribution, pages, qr_name
-from release import inspect, publish, verify_entry
+from release import inspect, publish, resume, verify_entry
 
 
 class ClientRules(unittest.TestCase):
@@ -83,6 +83,21 @@ class ReleaseRules(unittest.TestCase):
         self.files["README.md"] = self.files["README.md"].replace(b"download-1.2", b"download-1.1")
         with self.assertRaises(ReleaseError):
             verify_entry(self.remote, self.meta)
+
+    def test_resume_uses_saved_draft(self):
+        draft = dict(id="123", tag_name="v1.2", body="更新")
+        self.remote.create.return_value = self.remote.call.return_value = draft
+        with tempfile.TemporaryDirectory() as folder:
+            build = Mock(directory=Path(folder), tag="v1.2", cnb=self.remote)
+            plan = dict(base="base", releaseNotes=["更新"])
+            record = build.directory / "publish.json"
+            record.write_text(json.dumps(plan), encoding="utf-8")
+            resume(build, None, plan, "更新")
+            saved = json.loads(record.read_bytes())
+            self.assertEqual(saved, dict(plan, releaseId="123"))
+            self.assertEqual(resume(build, None, saved, "更新"), draft)
+        self.remote.create.assert_called_once_with("v1.2", "更新", "base")
+        self.remote.call.assert_called_once_with("/123")
 
     def test_published_retry_requires_qr(self):
         self.files[qr_name(self.meta)] = b"broken"

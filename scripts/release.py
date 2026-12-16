@@ -8,6 +8,7 @@ import sys
 import tempfile
 from datetime import datetime, timedelta, timezone
 from http.client import HTTPException
+from pathlib import Path
 
 from android_release import Build, download_qr, highest_local, qr_code, verify_qr, write_record
 from bootstrap import PROBE_VERSION, initialize, inspect_probe
