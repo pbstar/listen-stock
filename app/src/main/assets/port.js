@@ -53,6 +53,8 @@ export const port = {
   notifications: enabled => notify(bridge => bridge.notifications(enabled)),
   floating: enabled => notify(bridge => bridge.floating(enabled)),
   refresh: () => notify(bridge => bridge.refresh()),
+  /** @type {Window['AndroidPort']['update']} */
+  update: action => notify(bridge => bridge.update(action)),
   readMessages: async () => parseResult(await call(id => window.AndroidPort.change(id, 'read', ''))),
   change: (action, data) => call(id => window.AndroidPort.change(id, action,
     typeof data === 'string' ? data : JSON.stringify(data))),
