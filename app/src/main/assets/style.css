@@ -211,7 +211,7 @@ main:not([data-screen]) { padding-bottom: 0; }
 .monitor fieldset > .line ~ .line,
 .alarm-row + .alarm-row {
   border-top: 1px dashed var(--edge);
-  border-image: repeating-linear-gradient(90deg, #adb3cb 0 7px, transparent 7px 12px) 1 0 0;
+  border-image: repeating-linear-gradient(90deg, var(--edge) 0 7px, transparent 7px 12px) 1 0 0;
 }
 
 .monitor > label { padding-block: 12px; }
