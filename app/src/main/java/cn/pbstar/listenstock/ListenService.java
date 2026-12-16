@@ -1,4 +1,4 @@
-package com.pbstar.listenstock;
+package cn.pbstar.listenstock;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -18,7 +18,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public final class ListenService extends Service {
-    private static final String STOP = "com.pbstar.listenstock.action.STOP";
+    private static final String STOP = BuildConfig.APPLICATION_ID + ".action.STOP";
     private static final String CHANNEL = "background";
     private static final String TIMEOUT = "monitorTimeout";
     private static final int TIMEOUT_ID = 3;

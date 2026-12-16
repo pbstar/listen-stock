@@ -10,9 +10,12 @@ from datetime import datetime, timedelta, timezone
 from http.client import HTTPException
 from pathlib import Path
 
-from android_release import Build, highest_local, qr_code, verify, write_record
+from android_release import Build, highest_local, qr_code, write_record
 from cnb import Cnb, JSON_LIMIT, VERSION, ReleaseError, check_public, require, sha256
 from distribution import Distribution, pages
+
+
+PROBE_VERSION = "0.0"
 
 
 def arguments():
@@ -22,18 +25,19 @@ def arguments():
     modes.add_argument("--publish-only", action="store_true", help="复用已验收的本地 APK")
     modes.add_argument("--latest", action="store_true", help="匿名核查当前版本、下载入口和 APK")
     modes.add_argument("--init", action="store_true", help="仅在空仓库初始化 main 和 README")
-    parser.add_argument("--publish-probe", type=Path, metavar="APK", help="配合 --init 公开上传 0.14 正式包做下载探测")
+    parser.add_argument("--publish-probe", action="store_true", help="配合 --init 构建并公开上传签名探测包")
     modes.add_argument("--probe", metavar="URL", help="匿名验证测试包的固定下载地址与跳转域名")
     parser.add_argument("version", nargs="?", help="版本号，如 0.15")
     parser.add_argument("notes", nargs="?", help="更新说明，可换行分项")
     args = parser.parse_intermixed_args()
-    require(args.init or args.publish_probe is None, "--publish-probe 只可随 --init 一起使用")
+    require(args.init or not args.publish_probe, "--publish-probe 只可随 --init 一起使用")
     if args.init or args.latest or args.probe is not None:
         require(not args.version, "初始化、查询和探测不接受版本参数")
     elif args.build_only:
         require(args.version and not args.notes, "用法 ./release.sh 0.15 --build-only")
     else:
         require(args.version and args.notes and args.notes.strip(), "请提供版本名和更新说明，详见 --help")
+    require(args.version != PROBE_VERSION, f"{PROBE_VERSION} 仅用于下载探测")
     return args
 
 
@@ -160,26 +164,32 @@ def inspect(cnb, probe):
     print(f"SHA-256 {current['sha256']}\n首页 {cnb.home}\n二维码 {qr_code(cnb)}")
 
 
-def initialize(cnb, apk):
-    data = verify(apk, "0.14", 14) if apk else None
+def initialize(cnb, publish_probe):
+    probe = Build(cnb, PROBE_VERSION) if publish_probe else None
     with tempfile.TemporaryDirectory() as folder:
         dist = Distribution(cnb, folder, initialize=True)
         print(f"发布仓库就绪 {cnb.home}")
-        if data is None:
+        if probe is None:
             return
         require(not dist.highest, "已有正式发布记录，请使用 --latest 复核")
+        # 重试时复用同一份已验签的 APK，避免重新签名导致远端摘要不一致。
+        if probe.directory.exists():
+            probe.load()
+        else:
+            probe.build(1)
+        data = probe.data
         tag = "probe"
-        body = f"仅用于验证安装包下载，0.14 不支持应用内更新。\n\nsha256: {sha256(data)}"
+        body = f"仅用于验证安装包下载，请勿安装。\n\nsha256: {sha256(data)}"
         item = cnb.records().get(tag)
         require(not item or item["body"].strip() == body, "已有其他测试附件，请使用 --probe 检查")
         item = item or cnb.create(tag, body, dist.head, prerelease=True)
-        url = cnb.publish(item, "listen-stock-0.14.apk", data)
+        url = cnb.publish(item, "listen-stock-probe.apk", data)
         cnb.attachment(url)
-        print(f"已公开 0.14 测试包。复查命令 ./release.sh --probe '{url}'")
+        print(f"已公开探测包。复查命令 ./release.sh --probe '{url}'")
         print(f"本地 SHA-256 {sha256(data)}")
         require(cnb.apk(url) == data, "测试包与本地文件不一致")
         cnb.raw("README.md")
-        print("首页和 0.14 测试包均可匿名读取，远端 APK 与本地完全一致。")
+        print("首页和探测包均可匿名读取，远端 APK 与本地完全一致。")
 
 
 def main():

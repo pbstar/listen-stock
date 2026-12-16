@@ -20,14 +20,14 @@ if (hosts && !(hosts ==~ /[a-zA-Z0-9.-]+(,[a-zA-Z0-9.-]+)*/)) {
 }
 
 android {
-    namespace 'com.pbstar.listenstock'
+    namespace 'cn.pbstar.listenstock'
     compileSdk 37
     buildFeatures {
         buildConfig true
     }
 
     defaultConfig {
-        applicationId 'com.pbstar.listenstock'
+        applicationId 'cn.pbstar.listenstock'
         minSdk 28
         targetSdk 37
         versionCode releaseCode

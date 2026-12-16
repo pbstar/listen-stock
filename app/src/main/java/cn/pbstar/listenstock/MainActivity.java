@@ -1,4 +1,4 @@
-package com.pbstar.listenstock;
+package cn.pbstar.listenstock;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
