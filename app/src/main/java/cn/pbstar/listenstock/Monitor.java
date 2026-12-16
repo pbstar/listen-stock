@@ -1,7 +1,6 @@
 package cn.pbstar.listenstock;
 
-import java.time.LocalDateTime;
-import java.time.format.DateTimeParseException;
+import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -31,7 +30,7 @@ final class Monitor {
         final String side;
 
         Tick(JSONObject quote) {
-            time = seconds(quote);
+            time = Instant.ofEpochMilli(quote.optLong("timestamp")).atZone(MarketTime.CHINA).toLocalTime().toSecondOfDay();
             price = quote.optDouble("price");
             amount = quote.optDouble("amount");
             locked = quote.optDouble("locked");
@@ -126,7 +125,8 @@ final class Monitor {
             double price = q.getDouble("price");
             boolean above = alarm.getBoolean("above");
             double target = alarm.getDouble("target");
-            if (above ? price < target : price > target) continue;
+            long quoted = q.optLong("timestamp");
+            if (!QuoteTime.reached(quoted, alarm.optLong("createdAt"), price, target, above)) continue;
             String body = AlertText.alarm(above, target, price, feed.indices.containsKey(code));
             due.computeIfAbsent(code, key -> new ArrayList<>()).add(body);
             alarms.remove(i);
@@ -210,14 +210,6 @@ final class Monitor {
             boolean huge = (last > HIGH_RATIO * expected && delta > HIGH_DELTA)
                     || (last > EXTREME_RATIO * expected && delta > EXTREME_DELTA);
             return (huge ? "超大单" : "大单") + (move > 0 ? "买入" : "卖出") + "约" + AlertText.money(delta);
-        }
-    }
-
-    private static int seconds(JSONObject q) {
-        try {
-            return LocalDateTime.parse(q.optString("time").replace(' ', 'T')).toLocalTime().toSecondOfDay();
-        } catch (DateTimeParseException e) {
-            return 0;
         }
     }
 }

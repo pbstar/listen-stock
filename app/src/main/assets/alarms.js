@@ -43,7 +43,7 @@ function alarmRow(s, alarm, current) {
 }
 
 function stockPanel(s, stock, rows) {
-  const q = s.quotes[stock.code];
+  const q = s.quotes[stock.code]?.stale ? null : s.quotes[stock.code];
   return `<section class="panel alarm-stock">
     <div class="line"><h2>${label(stock, q)}<small>${codeText(stock.code)}</small></h2>
       <strong>${price(stock.code, q?.price)}<small>现价</small></strong></div>
@@ -116,7 +116,7 @@ export function openAlarmForm(s) {
 
 function updateForm(s) {
   const code = field('alarmStock').value;
-  const current = price(code, s.quotes[code]?.price);
+  const current = s.quotes[code]?.stale ? '待更新' : price(code, s.quotes[code]?.price);
   el('targetUnit').textContent = unit(s, code);
   el('current').textContent = '现价 ' + current;
   el('alarmPause').textContent = active(s) ? '' : '闹钟已暂停，启用后才会提醒';
@@ -139,7 +139,7 @@ function validate(s, draft, raw) {
   if (!raw) return '请输入目标价';
   if (!/^\d+(\.\d+)?$/.test(raw) || !Number.isFinite(target) || target <= 0 ||
       (raw.split('.')[1] || '').length > decimals(code)) return `请输入正数，最多 ${decimals(code)} 位小数`;
-  const current = s.quotes[code]?.price;
+  const current = s.quotes[code]?.stale ? null : s.quotes[code]?.price;
   if (current > 0 && (above ? target <= current : target >= current)) {
     return above ? '目标价须高于现价' : '目标价须低于现价';
   }

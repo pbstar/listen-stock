@@ -219,7 +219,7 @@ final class WatchBook {
         for (int i = 0; i < pending.length(); i++) {
             if (id.equals(pending.getJSONObject(i).getString("id"))) throw new JSONException("闹钟重复");
         }
-        pending.put(alarm.put("id", id));
+        pending.put(alarm.put("id", id).put("createdAt", System.currentTimeMillis()));
     }
 
     void record(JSONArray alerts) throws JSONException {

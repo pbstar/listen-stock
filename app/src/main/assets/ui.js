@@ -45,7 +45,7 @@ export const formatMoney = value => scaled(value, moneySteps);
 export const formatVolume = value => scaled(value, volumeSteps);
 
 export function lockAmount(q) {
-  if (q?.side !== '涨停' && q?.side !== '跌停') return '';
+  if (q?.stale || (q?.side !== '涨停' && q?.side !== '跌停')) return '';
   if (!Number.isFinite(q.locked) || q.locked <= 0) return '';
   return scaled(q.locked, moneySteps, '元');
 }

@@ -160,7 +160,8 @@ final class MarketApi {
         boolean traded = price > 0;
         if (!traded) price = close;
         return new JSONObject().put("name", name).put("price", price).put("close", close).put("traded", traded)
-                .put("pct", Math.round((price - close) * 10000 / close) / 100.0).put("time", time);
+                .put("pct", Math.round((price - close) * 10000 / close) / 100.0).put("time", time)
+                .put("timestamp", QuoteTime.parse(time, MarketTime.CHINA));
     }
 
     private static JSONObject full(String[] f) throws JSONException {

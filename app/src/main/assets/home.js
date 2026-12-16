@@ -24,7 +24,7 @@ function market(s) {
 function index({name, code}, q) {
   const color = pctTone(q?.pct);
   return `<button data-act="detail" data-code="${code}" class="index">
-    ${esc(name)}<strong class="${color}">${price(code, q?.price)}</strong>
+    ${esc(name)}${q?.stale ? '·旧' : ''}<strong class="${color}">${price(code, q?.price)}</strong>
     <span class="${color}">${pct(q?.pct)}</span></button>`;
 }
 
@@ -62,13 +62,13 @@ function watchContent(item, q) {
   const color = pctTone(q?.pct);
   const locked = lockAmount(q);
   const note = locked ? `<small class="lock-amount ${color}">封${locked}</small>` : '';
-  return `<span class="name">${label(item, q)}<small>${codeText(code)}</small></span>
+  return `<span class="name">${label(item, q)}<small>${codeText(code)}${q?.stale ? ' · 旧报价' : ''}</small></span>
     <span class="quote ${color}">${price(code, q?.price)}</span>
     ${changeCell(q?.pct, note)}`;
 }
 
 function sectorContent({name, cn}, s) {
-  return `<span class="name">${esc(name)}<small>${codeText(cn)}</small></span>
+  return `<span class="name">${esc(name)}<small>${codeText(cn)}${s.quotes[cn]?.stale ? ' · 旧报价' : ''}</small></span>
     ${changeCell(s.quotes[cn]?.pct)}${changeCell(s.weighted[cn])}`;
 }
 

@@ -30,7 +30,7 @@ export function detail(code) {
 function summary({state: s, code, sector, failed, stale, data}, q) {
   const stock = s.book.stocks.find(item => item.code === code);
   const name = q.name || stock?.name || sector?.name || codeText(code);
-  const error = failed ? '详细行情更新失败' : stale ? '分时更新失败' : '';
+  const error = q.stale ? '旧报价' : failed ? '详细行情更新失败' : stale ? '分时更新失败' : '';
   const button = field('follow');
   button.textContent = stock ? '已加入自选' : '加入自选';
   button.disabled = !!stock || !q.name;
