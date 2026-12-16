@@ -7,7 +7,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from cnb import ReleaseError, require
+from cnb import VERSION, ReleaseError, require
 
 
 class Distribution:
@@ -74,6 +74,10 @@ class Distribution:
         return self.git("write-tree")
 
     def switch(self, files, version):
+        # 只移除本工具生成的旧版本二维码，历史提交及其他图片保留。
+        for path in self.git("ls-files", "--", "download-*.png").splitlines():
+            if path not in files and re.fullmatch(r"download-" + VERSION + r"\.png", path):
+                self.git("update-index", "--force-remove", "--", path)
         commit = self.git("commit-tree", self.tree(files), "-p", self.head, "-m", f"发布摸鱼听盘 {version}")
         require(self.remote_head() == self.head, "main 已被其他发布者更新，停止发布")
         # 只允许快进推送。连接中断时，先检查提交是否已经落到远端。

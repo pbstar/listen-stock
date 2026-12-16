@@ -16,24 +16,31 @@
 
 ## 发布正式版
 
-发布者需要 Python 3.9+、Git 2.31+、正式签名文件和发布权限。生成二维码需要 `qrencode` 或 macOS 的 Xcode 命令行工具。请勿将令牌、签名文件或密码提交到 Git。
+发布者需要 Python 3.9+、Git 2.31+、正式签名文件和发布权限。生成和校验二维码可用 `qrencode` 或 macOS 的 Xcode 命令行工具。跨环境复核时，非 macOS 系统建议配合 `zbarimg` 解码。请勿将令牌、签名文件或密码提交到 Git。
 
-确认源码已提交且工作区干净后，在项目根目录执行 [release.sh](../release.sh)。脚本会自动递增 `versionCode`。下面以 0.16 为例，两种方式任选其一。
+确认源码已提交且工作区干净后，在项目根目录执行 [release.sh](../release.sh)。脚本会自动递增 `versionCode`。先输入未使用的点分数字版本号和更新说明，再任选一种发布方式。
+
+```sh
+printf "新版本号 > "
+read -r VERSION
+printf "更新说明 > "
+read -r NOTES
+```
 
 ### 一键发布
 
 ```sh
-./release.sh 0.16 "优化后台语音播报"
+./release.sh "$VERSION" "$NOTES"
 ```
 
 ### 先验收再发布
 
 ```sh
-./release.sh 0.16 --build-only
-./release.sh 0.16 --publish-only "优化后台语音播报"
+./release.sh "$VERSION" --build-only
+./release.sh "$VERSION" --publish-only "$NOTES"
 ```
 
-- `--build-only` 联网读取版本记录，在本机生成签名 APK 和 `build.json`，保存到 `~/Downloads/listen-stock-releases/0.16/`，不上传安装包。
+- `--build-only` 联网读取版本记录，在本机生成签名 APK 和 `build.json`，保存到 `~/Downloads/listen-stock-releases/<版本号>/`，不上传安装包。
 - `--publish-only` 复用已验收的签名包。源码提交、分发配置和 APK 必须与构建记录一致。重试时请保留 `publish.json` 并沿用原更新说明。
 - 更新说明按换行分项，最多 100 条、8 KiB。用户可在应用内查看，下载页只提供安装信息。
 
@@ -43,8 +50,8 @@
 ./release.sh --latest
 ```
 
-该命令会核对下载页、版本清单和 APK 校验值。发布中断时先复核线上状态，再决定是否使用 `--publish-only` 重试同一版本。
+该命令会核对下载页、版本清单、二维码指向和 APK 校验值。发布中断时先复核线上状态，再决定是否使用 `--publish-only` 重试同一版本。
 
 [项目首页](../README.md)的二维码指向固定下载页，适合长期分享。下载页内的二维码直接下载对应版本的 APK，发布新版时自动替换。
 
-如需撤回，请恢复上一版下载页和版本清单，并撤下有问题的版本。已安装该版本的设备需要发布更高版本号的修复包。
+如需撤回，请恢复上一版下载页、二维码和版本清单，并撤下有问题的版本。已安装该版本的设备需要发布更高版本号的修复包。

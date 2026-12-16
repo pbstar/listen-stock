@@ -39,10 +39,8 @@ def tools():
 
 
 def highest_local():
-    gradle = Path("app/build.gradle").read_text(encoding="utf-8")
-    match = re.search(r"\bbaseVersionCode\s*=\s*(\d+)", gradle)
-    require(match, "未找到本地 baseVersionCode")
-    maximum = int(match[1])
+    # 保留接入自动发版前已经分配的版本号。
+    maximum = 14
     for path in OUTPUT.glob("*/build.json"):
         maximum = max(maximum, json.loads(path.read_bytes())["versionCode"])
     return maximum
@@ -151,3 +149,19 @@ def download_qr(url):
         path = Path(folder) / "download.png"
         write_qr(url, path, scale=6)
         return path.read_bytes()
+
+
+def verify_qr(data, url):
+    require(data.startswith(b"\x89PNG\r\n\x1a\n"), "下载二维码不是 PNG 图片")
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "download.png"
+        path.write_bytes(data)
+        if shutil.which("xcrun"):
+            decoded = run("xcrun", "swift", "scripts/qrcode.swift", "--read", path, capture=True)
+        elif shutil.which("zbarimg"):
+            decoded = run("zbarimg", "--quiet", "--raw", path, capture=True)
+        else:
+            # 仅安装 qrencode 时可精确比对同一生成器的产物，禁止跳过检查。
+            require(data == download_qr(url), "二维码与本地生成结果不同，请安装 zbarimg 复核")
+            return
+        require(decoded == url, "下载二维码未指向当前版本 APK")
