@@ -4,7 +4,8 @@ import {home, updateHome} from './home.js';
 import {openGlobal} from './global.js';
 import {detail, openDetail} from './detail.js';
 import {setupUpdates} from './update.js';
-import {addAlarm, batteryDialog, chooseSetting, openPicker, settings, syncSettings, updateSettings} from './settings.js';
+import {batteryDialog, monitorHint, pickInterval, settings, syncSettings, updateSettings} from './settings.js';
+import {addAlarm, alarms, deleteAlarm, openAlarmForm, pickStock, updateAlarms} from './alarms.js';
 import {manage, messages, removalDialog, results, search, updateManage, updateMessages} from './screens.js';
 
 const page = /** @type {HTMLElement} */ (el('page'));
@@ -19,11 +20,18 @@ const offsets = {mine: 0, sectors: 0, global: 0};
 let state, screen = 'home', code = '', controller, matches, searchId = 0;
 let touchedRow, swipeStart;
 const stocks = () => state.book.stocks;
-const activeDialog = () => page.querySelector('dialog[open]');
+
+function activeDialog() {
+  // 标的选择会叠在添加闹钟弹窗上，返回时先关最上层。
+  const dialogs = page.querySelectorAll('dialog[open]');
+  return dialogs[dialogs.length - 1];
+}
+
 const updates = setupUpdates(syncNavigation, () => screen === 'home' && state?.open === false && !activeDialog());
 const screens = {
   home: () => home(view),
   settings: () => settings(state),
+  alarms,
   bell: messages,
   manage,
   add: search,
@@ -53,6 +61,7 @@ function render() {
     updateSettings(state);
   }
   if (screen === 'manage') updateManage(state);
+  if (screen === 'alarms') updateAlarms(state);
   if (screen === 'detail') controller = openDetail(code, state);
   syncNavigation();
   updates.sync();
@@ -117,6 +126,7 @@ function sync() {
   if (screen === 'manage') return updateManage(state);
   if (screen === 'detail') controller.update(state);
   if (screen === 'settings') updateSettings(state);
+  if (screen === 'alarms') updateAlarms(state);
   if (screen === 'bell' && state.book.unread) updateMessages();
 }
 
@@ -128,6 +138,7 @@ function saveSort(key, value) {
 async function change(action, data) {
   const ok = await port.change(action, data);
   if (action === 'monitor' && screen === 'settings') syncSettings(state);
+  if (action === 'monitor' && screen === 'alarms') updateAlarms(state);
   if (ok === undefined) toast('保存超时，请先核对结果，避免重复操作');
   else if (!ok) toast('未能确认保存结果，请先核对设置');
   return !!ok;
@@ -136,12 +147,8 @@ async function change(action, data) {
 async function toggleVoice() {
   const enabled = !state.book.voice;
   if (!await change('voice', {enabled})) return;
-  if (enabled && !state.monitoring) {
-    const mine = state.book.monitor.mine;
-    if (mine.enabled && !stocks().length) return toast('语音已开启，请先将标的加入自选');
-    if (mine.enabled && mine.alarm && !state.book.alarms.length) return toast('语音已开启，请在设置中添加价格闹钟');
-    return toast('语音已开启，请在设置中启用监控');
-  }
+  const hint = enabled && screen === 'home' && monitorHint(state, screen);
+  if (hint) return toast('语音已开启，' + hint);
   toast(enabled ? '已开启监控语音播报' : '已关闭语音播报');
 }
 
@@ -193,9 +200,9 @@ function sort(key) {
 const actions = {
   back, sort, join, close: confirmRemoval, voice: toggleVoice,
   update: updates.open,
-  pick: id => openPicker(state, id),
-  choose: value => chooseSetting(state, value, change),
-  cancel: id => change('cancel', id),
+  pick: id => id === 'alarmStock' ? pickStock(() => state) : pickInterval(state, id, change),
+  addAlarm: () => openAlarmForm(state),
+  cancel: id => deleteAlarm(state, id, change, showConfirmation),
   up: symbol => move(symbol, -1),
   down: symbol => move(symbol, 1),
   tab: key => {

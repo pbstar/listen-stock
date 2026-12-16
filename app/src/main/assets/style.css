@@ -54,7 +54,7 @@ section {
 .name { min-width: 0; text-align: left; overflow-wrap: anywhere; font-weight: 500; }
 .name small, .result small { margin-top: 2px; }
 .result, label { min-height: 56px; }
-.result + .result, label + label, .message + .message { border-top: 1px solid var(--edge); }
+.result + .result, .message + .message { border-top: 1px solid var(--edge); }
 .result > span { flex: 1; min-width: 0; padding: 8px 0; overflow-wrap: anywhere; }
 .result button:not(.soft) { color: var(--muted); }
 .result button:last-child:not(.soft) { margin-right: -8px; }

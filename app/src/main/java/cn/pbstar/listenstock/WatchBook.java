@@ -176,14 +176,15 @@ final class WatchBook {
         String code = alarm.getString("code");
         double price = alarm.getDouble("target");
         boolean above = alarm.getBoolean("above");
-        if (!watches("mine", "alarm") || !codes().contains(code) || !Double.isFinite(price) || price <= 0) {
+        if (!enabled("mine") || !codes().contains(code) || !Double.isFinite(price) || price <= 0) {
             throw new JSONException("闹钟无效");
         }
         String id = code + ":" + above + ":" + price;
-        for (int i = 0; i < alarms().length(); i++) {
-            if (id.equals(alarms().getJSONObject(i).getString("id"))) throw new JSONException("闹钟重复");
+        JSONArray pending = alarms();
+        for (int i = 0; i < pending.length(); i++) {
+            if (id.equals(pending.getJSONObject(i).getString("id"))) throw new JSONException("闹钟重复");
         }
-        alarms().put(alarm.put("id", id));
+        pending.put(alarm.put("id", id));
     }
 
     void record(JSONArray alerts) throws JSONException {

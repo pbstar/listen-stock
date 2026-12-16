@@ -1,0 +1,71 @@
+main[data-screen="alarms"] { padding-bottom: 84px; }
+.alarm-footer {
+  position: fixed;
+  inset: auto 0 0;
+  max-width: 42rem;
+  margin: auto;
+  background: var(--page);
+  border-top: 1px solid var(--edge);
+  padding: 10px var(--gutter) 14px;
+}
+.alarm-footer .icon { margin-right: 4px; }
+#alarmList .empty { gap: 8px; }
+#alarmList .empty .icon { width: 32px; height: 32px; margin-bottom: 8px; }
+.alarm-stock { padding-block: 0 4px; }
+.alarm-stock > div:first-child { padding-block: 14px; }
+.alarm-stock h2 { overflow-wrap: anywhere; }
+.alarm-stock strong { text-align: right; font-size: 16px; font-weight: 600; }
+.alarm-stock small { margin-top: 2px; }
+.alarm-row {
+  min-height: 52px;
+  padding-left: 12px;
+  border-top: 1px solid var(--edge);
+}
+.alarm-row span:first-child { flex: 1; overflow-wrap: anywhere; }
+.alarm-row span + span { font-size: 14px; }
+.alarm-row button { margin-right: -8px; color: var(--muted); }
+.alarm-row .icon { width: 20px; height: 20px; }
+
+#alarmForm { max-height: 96%; }
+.alarm-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 4px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#alarmStock { min-height: 60px; width: 100%; }
+#current { white-space: nowrap; font-size: var(--label); }
+.directions {
+  display: flex;
+  background: var(--page);
+  border-radius: 12px;
+  padding: 3px;
+}
+.directions input { position: absolute; opacity: 0; width: 1px; min-height: 0; height: 1px; padding: 0; }
+.directions label {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 42px;
+  border-radius: 10px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.directions input:focus-visible + label { outline: 2px solid var(--accent); }
+#above:checked + label { background: var(--up); color: white; }
+#below:checked + label { background: var(--down); color: white; }
+.target { position: relative; display: flex; min-width: 0; }
+.target input#target { padding-right: 36px; min-height: 50px; font-size: 18px; }
+#targetUnit {
+  position: absolute;
+  right: 12px;
+  align-self: center;
+  color: var(--muted);
+  font-size: var(--label);
+  pointer-events: none;
+}
+#alarmPause:empty { display: none; }
+#alarmError { margin: 0; }
+#addAlarmDialog[aria-busy] .alarm-fields { pointer-events: none; opacity: .6; }
