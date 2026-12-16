@@ -14,5 +14,24 @@
 #updateDialog li::marker { color: var(--accent); }
 #updateDialog .line { flex-wrap: wrap; gap: 4px; }
 #updateDialog button { padding-inline: 10px; font-size: 14px; }
+#updateDialog button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #updateDialog button[value=skip] { margin-right: auto; padding-inline: 0; color: var(--muted); }
-#updateProgress { width: 100%; height: 8px; margin-top: 20px; accent-color: var(--accent); }
+
+.download-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+#downloadPercent { flex: none; font-size: 18px; font-weight: 600; }
+#updateProgress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin-top: 18px;
+  border: 0;
+  border-radius: 3px;
+  overflow: hidden;
+}
+#updateProgress::-webkit-progress-bar { background: var(--tint); }
+#updateProgress::-webkit-progress-value { background: var(--accent); border-radius: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  #updateProgress::-webkit-progress-value { transition: width 100ms linear; }
+}
+#downloadAmount { margin: 8px 0 16px; font-size: var(--label); }

@@ -5,7 +5,7 @@ import {el, esc, openDialog, updateHtml} from './ui.js';
 let info = {current: '', phase: 'idle', prompt: false};
 let shownVersion = 0;
 const inProgress = () => ['downloading', 'ready', 'installing'].includes(info.phase);
-const sizeText = (bytes = 0) => (bytes / 1048576).toFixed(2) + ' MiB';
+const sizeText = (bytes = 0) => (bytes / 1_000_000).toFixed(2) + ' MB';
 const percent = () => info.size ? Math.min(100, Math.floor((info.received || 0) / info.size * 100)) : 0;
 
 function updateEntries() {
@@ -48,8 +48,11 @@ function available() {
 }
 
 function downloading() {
-  return `<h2 id="updateTitle">正在下载 ${esc(info.versionName)}</h2>
-    <progress id="updateProgress" max="100" aria-label="下载进度"></progress>
+  return `<div class="download-heading">
+      <h2 id="updateTitle">正在下载 ${esc(info.versionName)}</h2>
+      <span id="downloadPercent" class="active" aria-hidden="true"></span>
+    </div>
+    <progress id="updateProgress" value="0" max="100" aria-label="下载进度"></progress>
     <p id="downloadAmount"></p>
     ${actions('<button value="cancel">取消下载</button><button class="soft" autofocus>收起</button>')}`;
 }
@@ -84,9 +87,10 @@ function render(dialog) {
   if (info.phase === 'available' && info.versionCode) shownVersion = info.versionCode;
   if (info.phase !== 'downloading') return;
   const progress = /** @type {HTMLProgressElement} */ (el('updateProgress'));
-  progress.value = percent();
-  const amount = el('downloadAmount');
-  if (amount) amount.textContent = `${percent()}% · ${sizeText(info.received)} / ${sizeText(info.size)}`;
+  const value = percent();
+  progress.value = value;
+  el('downloadPercent').textContent = value + '%';
+  el('downloadAmount').textContent = `${sizeText(info.received)} / ${sizeText(info.size)}`;
 }
 
 /** @param {() => void} syncNavigation */
