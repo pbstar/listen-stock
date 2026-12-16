@@ -2,6 +2,13 @@
 
 摸鱼听盘是一款轻量的 A 股看盘应用，支持 **Android 13 及以上版本**。戴上耳机，定时听大盘，或只听自选股的盘中异动。不方便出声时，关掉语音也能用浮窗看提醒。
 
+<p align="center">
+  <a href="https://cnb.cool/pbstar/listen-stock">
+    <img src="docs/images/download.png" width="156" alt="扫码打开摸鱼听盘最新版下载页"><br>
+    <strong>下载 Android 最新版</strong>
+  </a>
+</p>
+
 ## ✨ 核心功能
 
 - 🎙️ **分组听盘**　大盘、板块、自选分别设置播报间隔，也可以只在快速拉升或下挫时提醒。
@@ -112,7 +119,6 @@
 ## 💻 开发与反馈
 
 - **本地构建**　准备 JDK 17 或更高版本、Android SDK Platform 37 和 Build Tools 36.0.0，在项目根目录执行 `./gradlew :app:assembleDebug :app:lintDebug`。详见[打包指南](docs/guide.md)。
-- **正式发布**　通过 [release.sh](release.sh) 在本机签名并上传腾讯 CNB。首次使用请先[配置发布仓库](docs/guide.md#首次配置-cnb)。
 - **数据来源**　行情来自新浪和腾讯，指数、板块和全球品种见[行情配置](app/src/main/assets/market.json)。A 股休市日参考[深交所交易日历](https://www.szse.cn/aboutus/calendar/)，日历不可用且没有缓存时按周一至周五判断。自选、设置和消息保存在本机。
 - **问题反馈**　欢迎在 [GitHub Issues](https://github.com/pbstar/listen-stock/issues) 提交问题和建议。反馈后台或语音问题时，请附上手机型号、Android 版本和相关设置。
 
