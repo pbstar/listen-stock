@@ -21,8 +21,9 @@ interface Window {
     update(action: 'check' | 'download' | 'cancel' | 'install' | 'skip' | 'later'): void;
     screenOff(enabled: boolean, confirmed: boolean): void;
     query(id: string, type: 'search' | 'detail' | 'minutes' | 'previous', key: string): void;
-    change(id: string, action: 'stocks' | 'monitor' | 'voice' | 'alarm' | 'cancel' | 'read', data: string): void;
+    change(id: string, action: 'addStock' | 'removeStock' | 'moveStock' | 'monitor' | 'voice' | 'alarm' | 'cancel' | 'read', data: string): void;
   };
+  portConfig(json: string): void;
   portState(json: string): void;
   portUpdate(json: string): void;
   portResult(id: string, value: string | null): void;

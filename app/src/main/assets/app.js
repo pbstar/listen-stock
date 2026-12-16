@@ -6,7 +6,9 @@ import {detail, openDetail} from './detail.js';
 import {setupUpdates} from './update.js';
 import {batteryDialog, monitorHint, pickInterval, settings, syncSettings, updateSettings} from './settings.js';
 import {addAlarm, alarms, deleteAlarm, openAlarmForm, pickStock, updateAlarms} from './alarms.js';
-import {manage, messages, removalDialog, results, search, updateManage, updateMessages} from './screens.js';
+import {activeDialog, navigation} from './navigation.js';
+import {resetSearch, stockActions} from './stocks.js';
+import {manage, messages, search, updateManage, updateMessages} from './screens.js';
 
 const page = /** @type {HTMLElement} */ (el('page'));
 const view = {
@@ -15,18 +17,12 @@ const view = {
   mine: localStorage.getItem('mine') || '',
   sectors: localStorage.getItem('sectors') ?? 'cn',
 };
-const stack = [];
 const offsets = {mine: 0, sectors: 0, global: 0};
-let state, screen = 'home', code = '', controller, matches, searchId = 0;
-let touchedRow, swipeStart;
-const stocks = () => state.book.stocks;
+let state, screen = 'home', code = '', controller;
+let touchedRow;
 
-function activeDialog() {
-  // 标的选择会叠在添加闹钟弹窗上，返回时先关最上层。
-  const dialogs = page.querySelectorAll('dialog[open]');
-  return dialogs[dialogs.length - 1];
-}
-
+const {go, back, syncNavigation} = navigation(() => ({screen, code, tab: view.tab, ready: !!state}), show);
+const stocks = stockActions(() => ({state, controller}), change, showConfirmation, saveSort);
 const updates = setupUpdates(syncNavigation, () => screen === 'home' && state?.open === false && !activeDialog());
 const screens = {
   home: () => home(view),
@@ -37,11 +33,6 @@ const screens = {
   add: search,
   detail: () => detail(code),
 };
-
-function syncNavigation() {
-  const quotes = screen === 'home' ? view.tab : screen === 'detail' ? code : screen;
-  port.screen(stack.length > 0 || !!activeDialog(), quotes);
-}
 
 function render() {
   controller?.close();
@@ -65,55 +56,17 @@ function render() {
   if (screen === 'detail') controller = openDetail(code, state);
   syncNavigation();
   updates.sync();
-  if (screen === 'add') {
-    matches = [];
-    field('keyword').focus();
-  }
+  if (screen === 'add') field('keyword').focus();
 }
 
 function show(next, symbol = '', y = 0) {
   screen = next;
   code = symbol;
-  searchId++;
-  swipeStart = null;
+  resetSearch();
   render();
   window.scrollTo(0, y);
   if (screen === 'bell') updateMessages(y);
 }
-
-function go(next, symbol) {
-  if (!state || next === screen) return;
-  stack.push([screen, code, scrollY]);
-  show(next, symbol);
-}
-
-function back() {
-  const dialog = activeDialog();
-  if (dialog instanceof HTMLDialogElement) return dialog.close();
-  if (stack.length) show(...stack.pop());
-}
-
-// 系统边缘手势接管时会取消触摸，页面只处理完整的单指左滑。
-document.addEventListener('touchstart', event => {
-  swipeStart = null;
-  if (!stack.length || event.touches.length !== 1) return;
-  if (!(event.target instanceof Element) || event.target.closest('.plot, .reading, input, .picker, textarea')) return;
-  const {clientX, clientY} = event.touches[0];
-  swipeStart = {x: clientX, y: clientY, scrollY};
-}, {passive: true});
-
-document.addEventListener('touchcancel', () => { swipeStart = null; }, {passive: true});
-
-document.addEventListener('touchend', event => {
-  const start = swipeStart;
-  swipeStart = null;
-  if (!start || event.touches.length || Math.abs(scrollY - start.scrollY) > 8) return;
-  const end = event.changedTouches[0];
-  const left = start.x - end.clientX;
-  if (left < 64 || left < 2 * Math.abs(end.clientY - start.y)) return;
-  if (event.cancelable) event.preventDefault();
-  back();
-}, {passive: false});
 
 // 行情快照到达时不替换编辑表单，否则会清空草稿并收起输入法。
 function sync() {
@@ -152,20 +105,6 @@ async function toggleVoice() {
   toast(enabled ? '已开启监控语音播报' : '已关闭语音播报');
 }
 
-async function join(symbol) {
-  if (stocks().some(item => item.code === symbol)) return;
-  const name = controller?.name() || matches?.find(item => item.code === symbol)?.name;
-  if (!name || !await change('stocks', [...stocks(), {code: symbol, name}])) return;
-  toast('已加入自选');
-  if (screen === 'add') el('results').innerHTML = results(matches, stocks());
-}
-
-function confirmRemoval(symbol) {
-  showConfirmation(removalDialog(state, symbol), () => {
-    change('stocks', stocks().filter(item => item.code !== symbol));
-  });
-}
-
 /**
  * @param {HTMLDialogElement} dialog
  * @param {() => void} accept
@@ -181,15 +120,6 @@ function showConfirmation(dialog, accept) {
   syncNavigation();
 }
 
-function move(symbol, delta) {
-  const rows = [...stocks()];
-  const i = rows.findIndex(item => item.code === symbol);
-  if (i < 0 || !rows[i + delta]) return;
-  rows.splice(i + delta, 0, rows.splice(i, 1)[0]);
-  saveSort('mine', '');
-  change('stocks', rows);
-}
-
 function sort(key) {
   const current = view[view.tab];
   saveSort(view.tab, current === key ? key + 'Asc' : current === key + 'Asc' ? '' : key);
@@ -198,13 +128,12 @@ function sort(key) {
 }
 
 const actions = {
-  back, sort, join, close: confirmRemoval, voice: toggleVoice,
+  back, sort, join: stocks.join, close: stocks.close, voice: toggleVoice,
   update: updates.open,
   pick: id => id === 'alarmStock' ? pickStock(() => state) : pickInterval(state, id, change),
   addAlarm: () => openAlarmForm(state),
   cancel: id => deleteAlarm(state, id, change, showConfirmation),
-  up: symbol => move(symbol, -1),
-  down: symbol => move(symbol, 1),
+  up: stocks.up, down: stocks.down,
   tab: key => {
     if (key === view.tab) return;
     view.tab = key;
@@ -256,42 +185,26 @@ page.addEventListener('change', event => {
   if (group) change('monitor', {group, option, value: input.checked});
 });
 
-async function lookup() {
-  const key = field('keyword').value.trim().toLowerCase();
-  if (!key) return toast('请输入标的名称或代码');
-  const id = ++searchId;
-  el('results').textContent = '正在搜索…';
-  let rows = await port.query('search', key);
-  if (id !== searchId) return;
-  if (/^(sh|sz|bj)\d{6}$/.test(key) && !rows?.some(item => item.code === key)) {
-    const q = await port.query('detail', key);
-    if (q) rows = [{code: key, name: q.name}, ...(rows || [])];
-  }
-  if (id !== searchId) return;
-  matches = rows;
-  el('results').innerHTML = results(rows, stocks());
-}
-
 page.addEventListener('submit', event => {
   if (!(event.target instanceof HTMLFormElement) || event.target.method === 'dialog') return;
   event.preventDefault();
   const id = event.target.id;
-  if (id === 'search') lookup();
+  if (id === 'search') stocks.lookup();
   if (id === 'alarmForm') addAlarm(state, change);
 });
 
+let config;
+window.portConfig = json => { config = parseResult(json); };
 window.portState = json => {
   const next = parseResult(json);
   if (!next) return toast('行情状态解析失败，请刷新重试');
-  state = next;
+  state = {...config, ...next};
   sync();
 };
 window.portVisibility = visible => {
   controller?.show(visible);
   updates.visibility(visible);
 };
-window.portMessages = () => go('bell');
-window.portBack = back;
 window.portBattery = () => {
   if (screen === 'settings' && !activeDialog()) showConfirmation(batteryDialog(), () => port.screenOff(true, true));
 };

@@ -2,8 +2,6 @@ import {alarmSummary} from './alarms.js';
 import {openPicker, picker} from './picker.js';
 import {confirmDialog, el, field, header, icon, updateHtml} from './ui.js';
 
-const groups = {indices: '大盘', sectors: '板块', mine: '自选'};
-
 function option(key, item, title, hint = '') {
   return `<label class="line">
     <span>${title}${hint ? `<small>${hint}</small>` : ''}</span>
@@ -11,7 +9,7 @@ function option(key, item, title, hint = '') {
   </label>`;
 }
 
-function timedOption(key) {
+function timedOption(groups, key) {
   const hint = key === 'sectors' ? '按涨跌幅播报前 3 名和后 3 名' : '逐一播报涨跌幅';
   const trigger = picker(key, groups[key] + '播报间隔', {value: '', title: '播报间隔'}, '<b></b>');
   return option(key, 'timed', '定时播报', hint) +
@@ -22,6 +20,7 @@ function timedOption(key) {
 }
 
 function monitorPanel(s, key) {
+  const {groups} = s;
   const scope = {indices: '首页五大指数', sectors: '仅 A 股板块 ETF', mine: `共 ${s.book.stocks.length} 个自选标的`};
   const {halfMinute, minute} = s.thresholds[key];
   const hint = `30 秒涨跌幅达 ${halfMinute}% 或 1 分钟达 ${minute}%`;
@@ -35,7 +34,7 @@ function monitorPanel(s, key) {
       <input type="checkbox" role="switch" data-group="${key}" data-option="enabled">
     </label>
     <fieldset id="${key}Options" aria-label="${groups[key]}监控">
-      ${option(key, 'rapid', '快速涨跌', hint)}${timedOption(key)}${extra}
+      ${option(key, 'rapid', '快速涨跌', hint)}${timedOption(groups, key)}${extra}
     </fieldset>
   </section>`;
 }
@@ -70,7 +69,7 @@ export function settings(s) {
     ${switchPanel('screenOff', '锁屏持续监听', '锁屏后继续监控行情，会增加耗电')}
     <h2 class="section-title">分组监控</h2>
     <p class="tip">仅在 A 股交易时段监控勾选的项目。</p>
-    ${Object.keys(groups).map(key => monitorPanel(s, key)).join('')}
+    ${Object.keys(s.groups).map(key => monitorPanel(s, key)).join('')}
     <h2 class="section-title">关于</h2>
     <section class="panel">
       <button class="line" id="checkUpdate" data-act="update" aria-haspopup="dialog">

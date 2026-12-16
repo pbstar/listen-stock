@@ -18,20 +18,30 @@ final class WatchBook {
     private final SharedPreferences prefs;
     private Set<String> codes;
     private final JSONObject data;
+    private final JSONArray messages;
 
     WatchBook(Context context) {
         prefs = context.getSharedPreferences("listen", Context.MODE_PRIVATE);
         try {
             String initial = "{\"stocks\":[{\"code\":\"sh000001\",\"name\":\"上证指数\"}],"
-                    + "\"voice\":false,\"alarms\":[],\"messages\":[],\"unread\":0}";
+                    + "\"voice\":false,\"alarms\":[],\"unread\":0}";
             data = new JSONObject(prefs.getString("book", initial));
-            Set<String> stored = new LinkedHashSet<>();
-            for (int i = 0; i < stocks().length(); i++) stored.add(stocks().getJSONObject(i).getString("code"));
-            codes = Collections.unmodifiableSet(stored);
+            // 旧版将消息嵌在 book 内。迁移与闹钟消费均使用同一批偏好写入。
+            JSONArray legacy = data.optJSONArray("messages");
+            messages = legacy != null ? legacy : new JSONArray(prefs.getString("messages", "[]"));
+            data.remove("messages");
+            if (legacy != null) saveMessages();
+            codes = stockCodes();
             initMonitor();
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private Set<String> stockCodes() throws JSONException {
+        Set<String> stored = new LinkedHashSet<>();
+        for (int i = 0; i < stocks().length(); i++) stored.add(stocks().getJSONObject(i).getString("code"));
+        return Collections.unmodifiableSet(stored);
     }
 
     void disableVoice() {
@@ -115,7 +125,7 @@ final class WatchBook {
     }
 
     private String readMessages() throws JSONException {
-        String result = new JSONObject(data, new String[]{"messages", "unread"}).toString();
+        String result = new JSONObject().put("messages", messages).put("unread", data.optInt("unread")).toString();
         if (data.optInt("unread") > 0) {
             data.put("unread", 0);
             save();
@@ -142,8 +152,10 @@ final class WatchBook {
 
     String change(String action, String json) throws JSONException {
         switch (action) {
-            case "stocks":
-                replaceStocks(new JSONArray(json));
+            case "addStock":
+            case "removeStock":
+            case "moveStock":
+                updateStocks(action, new JSONObject(json));
                 break;
             case "voice":
                 data.put("voice", new JSONObject(json).getBoolean("enabled"));
@@ -168,17 +180,31 @@ final class WatchBook {
         return "ok";
     }
 
-    private void replaceStocks(JSONArray next) throws JSONException {
-        Set<String> keep = new LinkedHashSet<>();
-        for (int i = 0; i < next.length(); i++) {
-            String code = next.getJSONObject(i).getString("code");
-            if (!MarketApi.valid(code) || !keep.add(code)) throw new JSONException("代码无效或重复");
+    private void updateStocks(String action, JSONObject item) throws JSONException {
+        String code = item.getString("code");
+        if (!MarketApi.valid(code)) throw new JSONException("代码无效");
+        JSONArray rows = stocks();
+        int index = 0;
+        while (index < rows.length() && !code.equals(rows.getJSONObject(index).getString("code"))) index++;
+        if ("addStock".equals(action)) {
+            if (index < rows.length()) return;
+            rows.put(new JSONObject().put("code", code).put("name", item.getString("name")));
+        } else if (index == rows.length()) {
+            return;
+        } else if ("removeStock".equals(action)) {
+            rows.remove(index);
+            for (int i = alarms().length() - 1; i >= 0; i--) {
+                if (code.equals(alarms().getJSONObject(i).getString("code"))) alarms().remove(i);
+            }
+        } else {
+            int delta = item.getInt("delta");
+            int next = index + delta;
+            if ((delta != 1 && delta != -1) || next < 0 || next >= rows.length()) return;
+            Object stock = rows.get(index);
+            rows.put(index, rows.get(next));
+            rows.put(next, stock);
         }
-        data.put("stocks", next);
-        codes = Collections.unmodifiableSet(keep);
-        for (int i = alarms().length() - 1; i >= 0; i--) {
-            if (!keep.contains(alarms().getJSONObject(i).getString("code"))) alarms().remove(i);
-        }
+        codes = stockCodes();
     }
 
     private void addAlarm(JSONObject alarm) throws JSONException {
@@ -198,11 +224,14 @@ final class WatchBook {
 
     void record(JSONArray alerts) throws JSONException {
         if (alerts.length() == 0) return;
-        JSONArray messages = data.getJSONArray("messages");
         for (int i = 0; i < alerts.length(); i++) messages.put(alerts.get(i));
         while (messages.length() > 200) messages.remove(0);
         data.put("unread", Math.min(messages.length(), data.optInt("unread") + alerts.length()));
-        save();
+        saveMessages();
+    }
+
+    private void saveMessages() {
+        prefs.edit().putString("book", data.toString()).putString("messages", messages.toString()).apply();
     }
 
     private void save() {

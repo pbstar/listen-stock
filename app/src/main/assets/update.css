@@ -1,0 +1,18 @@
+#checkUpdate { width: 100%; padding: 0; text-align: left; overflow-wrap: anywhere; }
+#checkUpdate > span:first-child { flex: 1; font-size: 16px; font-weight: 600; }
+#checkUpdate small { margin-top: 2px; }
+#checkUpdate .icon { width: 18px; height: 18px; color: var(--muted); transform: rotate(-90deg); }
+#updateStatus { max-width: 55%; font-size: var(--label); text-align: right; }
+#updateDialog form { overflow-wrap: anywhere; }
+#updateDialog ul {
+  padding-left: 20px;
+  margin: 0 0 18px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+#updateDialog li + li { margin-top: 6px; }
+#updateDialog li::marker { color: var(--accent); }
+#updateDialog .line { flex-wrap: wrap; gap: 4px; }
+#updateDialog button { padding-inline: 10px; font-size: 14px; }
+#updateDialog button[value=skip] { margin-right: auto; padding-inline: 0; color: var(--muted); }
+#updateProgress { width: 100%; height: 8px; margin-top: 20px; accent-color: var(--accent); }

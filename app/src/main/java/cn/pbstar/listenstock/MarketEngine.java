@@ -39,6 +39,7 @@ final class MarketEngine {
     private final Runnable tick = this::poll;
     private final EnumMap<Market, Set<String>> pending = new EnumMap<>(Market.class);
     private final EnumMap<Market, Trigger> followUp = new EnumMap<>(Market.class);
+    private final JSONObject config = new JSONObject();
     private final JSONObject state = new JSONObject();
     private Listener listener;
     private ListenService service;
@@ -60,10 +61,16 @@ final class MarketEngine {
         screenOff = new ScreenOffMonitor(context);
         feed = new MarketFeed(context);
         monitor = new Monitor(feed, book);
+        initializeState();
+    }
+
+    private void initializeState() {
         try {
-            state.put("catalog", feed.catalog).put("thresholds", RapidMoves.thresholds())
-                    .put("intervals", new JSONArray(WatchBook.INTERVALS))
-                    .put("quotes", new JSONObject()).put("weighted", new JSONObject()).put("world", new JSONObject());
+            JSONObject groups = new JSONObject();
+            for (String key : WatchBook.GROUPS) groups.put(key, AlertText.group(key));
+            config.put("groups", groups).put("catalog", feed.catalog).put("thresholds", RapidMoves.thresholds())
+                    .put("intervals", new JSONArray(WatchBook.INTERVALS));
+            state.put("quotes", new JSONObject()).put("weighted", new JSONObject()).put("world", new JSONObject());
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -89,6 +96,8 @@ final class MarketEngine {
         main.removeCallbacks(tick);
         poll();
     }
+
+    String config() { return config.toString(); }
 
     String query(String type, String key) { return feed.query(type, key); }
 
@@ -200,8 +209,7 @@ final class MarketEngine {
     }
 
     String change(String action, String json) throws JSONException {
-        boolean stocks = "stocks".equals(action);
-        Set<String> before = stocks ? book.codes() : null;
+        boolean stocks = "addStock".equals(action) || "removeStock".equals(action) || "moveStock".equals(action);
         String result = book.change(action, json);
         boolean rulesChanged = stocks || "monitor".equals(action) || "alarm".equals(action) || "cancel".equals(action);
         if (rulesChanged) {
@@ -211,8 +219,7 @@ final class MarketEngine {
         if ("cancel".equals(action) && !book.needsBackground() && announcer != null) {
             announcer.drain(this::stopIdleService);
         } else if (rulesChanged || "voice".equals(action)) syncOutput();
-        boolean added = stocks && !before.containsAll(book.codes());
-        if (added && "mine".equals(view())) request(Market.CHINA, Trigger.ENTER, new MarketTime());
+        if ("addStock".equals(action) && "mine".equals(view())) requestVisible(Trigger.ENTER);
         publish();
         return result;
     }

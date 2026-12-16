@@ -6,12 +6,10 @@ import android.content.Intent;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Bundle;
-import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
-import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
@@ -21,16 +19,12 @@ import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.RejectedExecutionException;
-import org.json.JSONException;
 import org.json.JSONObject;
 
 public final class MainActivity extends Activity implements MarketEngine.Listener {
     private static final String HOST = "appassets.androidplatform.net";
     private static final int PAGE_COLOR = 0xfff6f7fc;
-    private final ExecutorService io = Executors.newFixedThreadPool(3);
+    private PageBridge bridge;
     private WebView page;
     private MarketEngine engine;
     private AppUpdater updater;
@@ -89,7 +83,8 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
                 return asset(req.getUrl());
             }
         });
-        page.addJavascriptInterface(new Bridge(), "AndroidPort");
+        bridge = new PageBridge(this, engine, permissions);
+        page.addJavascriptInterface(bridge, "AndroidPort");
     }
 
     private WebResourceResponse asset(Uri uri) {
@@ -106,88 +101,36 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
                 new ByteArrayInputStream(new byte[0]));
     }
 
-    private void emit(String script) {
+    void emit(String script) {
         if (page != null) page.evaluateJavascript(script, null);
     }
 
-    private void onPage(Runnable action) {
+    void onPage(Runnable action) {
         runOnUiThread(() -> {
             if (page != null) action.run();
         });
     }
 
-    private final class Bridge {
-        @JavascriptInterface public void ready() {
-            onPage(() -> {
-                ready = true;
-                engine.publish();
-                if (backgroundFailed) warnBackground();
-                openMessages();
-                if (resumed) updater.attach(MainActivity.this);
-            });
-        }
+    boolean resumed() { return resumed; }
 
-        @JavascriptInterface public void update(String action) {
-            onPage(() -> {
-                if (ready && resumed) updater.action(MainActivity.this, action);
-            });
-        }
-
-        @JavascriptInterface public void screen(boolean handleBack, String view) {
-            onPage(() -> {
-                setHandlesBack(handleBack);
-                if (quoteView.equals(view)) return;
-                quoteView = view;
-                if (resumed) engine.viewChanged();
-            });
-        }
-
-        @JavascriptInterface public void screenOff(boolean enabled, boolean confirmed) {
-            onPage(() -> {
-                if (resumed) permissions.screenOff(enabled, confirmed);
-            });
-        }
-
-        @JavascriptInterface public void notifications(boolean enabled) {
-            onPage(() -> {
-                if (resumed) permissions.notifications(enabled);
-            });
-        }
-
-        @JavascriptInterface public void floating(boolean enabled) {
-            onPage(() -> {
-                if (resumed) permissions.floating(enabled);
-            });
-        }
-
-        @JavascriptInterface public void refresh() { onPage(engine::refresh); }
-
-        @JavascriptInterface public void change(String id, String action, String data) {
-            onPage(() -> {
-                String response = null;
-                try {
-                    boolean monitoring = engine.needsBackground();
-                    response = engine.change(action, data);
-                    if (monitoring != engine.needsBackground() && (monitoring || resumed)) syncBackground();
-                } catch (JSONException | RuntimeException e) {
-                    Log.w("ListenStock", "页面操作失败", e);
-                }
-                result(id, response);
-            });
-        }
-
-        @JavascriptInterface public void query(String id, String type, String key) {
-            try {
-                io.execute(() -> result(id, engine.query(type, key)));
-            } catch (RejectedExecutionException e) {
-                result(id, null);
-            }
-        }
+    void pageReady() {
+        emit("window.portConfig(" + JSONObject.quote(engine.config()) + ")");
+        ready = true;
+        engine.publish();
+        if (backgroundFailed) warnBackground();
+        openMessages();
+        if (resumed) updater.attach(this);
     }
 
-    private void result(String id, String value) {
-        onPage(() -> emit("window.portResult && window.portResult(" + JSONObject.quote(id) + ","
-                + (value == null ? "null" : JSONObject.quote(value)) + ")"));
+    void update(String action) {
+        if (ready && resumed) updater.action(this, action);
+    }
+
+    void screen(boolean handleBack, String view) {
+        setHandlesBack(handleBack);
+        if (quoteView.equals(view)) return;
+        quoteView = view;
+        if (resumed) engine.viewChanged();
     }
 
     @Override public String quoteView() { return quoteView; }
@@ -242,7 +185,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         syncBackground();
     }
 
-    private void syncBackground() {
+    void syncBackground() {
         backgroundFailed = false;
         Intent service = new Intent(this, ListenService.class);
         if (!engine.needsBackground()) {
@@ -273,7 +216,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
     }
 
     @Override protected void onDestroy() {
-        io.shutdownNow();
+        bridge.close();
         page.removeJavascriptInterface("AndroidPort");
         if (page.getParent() instanceof ViewGroup) ((ViewGroup) page.getParent()).removeView(page);
         page.destroy();
