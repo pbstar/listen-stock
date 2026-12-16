@@ -31,17 +31,22 @@ export function stockActions(current, change, confirm, saveSort) {
     lookup: () => lookup(() => current().state.book.stocks)};
 }
 
+function directCode(key) {
+  if (/^(sh|sz|bj)\d{6}$/.test(key)) return key;
+  // 基金搜索可能只返回 of 代码，场内行情需要交易所前缀。
+  if (/^[15]\d{5}$/.test(key)) return (key[0] === '5' ? 'sh' : 'sz') + key;
+  return null;
+}
+
 async function lookup(stocks) {
   const key = field('keyword').value.trim().toLowerCase();
   if (!key) return toast('请输入标的名称或代码');
   const id = ++searchId;
   el('results').textContent = '正在搜索…';
-  let rows = await port.query('search', key);
+  const code = directCode(key);
+  const quote = code ? await port.query('detail', code) : null;
   if (id !== searchId) return;
-  if (/^(sh|sz|bj)\d{6}$/.test(key) && !rows?.some(item => item.code === key)) {
-    const q = await port.query('detail', key);
-    if (q) rows = [{code: key, name: q.name}, ...(rows || [])];
-  }
+  const rows = quote?.name ? [{code, name: quote.name}] : await port.query('search', key);
   if (id !== searchId) return;
   matches = rows;
   el('results').innerHTML = results(rows, stocks());
