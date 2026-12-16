@@ -10,9 +10,9 @@ from datetime import datetime, timedelta, timezone
 from http.client import HTTPException
 from pathlib import Path
 
-from android_release import Build, highest_local, qr_code, write_record
+from android_release import Build, download_qr, highest_local, qr_code, write_record
 from cnb import Cnb, JSON_LIMIT, VERSION, ReleaseError, check_public, require, sha256
-from distribution import Distribution, pages
+from distribution import Distribution, pages, qr_name
 
 
 PROBE_VERSION = "0.0"
@@ -105,7 +105,9 @@ def prepare(build, item, dist, plan):
     try:
         url = cnb.publish(item, build.apk.name, build.data)
         verify_remote(build, url)
-        files = pages(manifest(build, plan, url))
+        current = manifest(build, plan, url)
+        files = pages(current)
+        files[qr_name(current)] = download_qr(url)
         require(len(files["latest.json"]) <= JSON_LIMIT, "清单过大")
         records = cnb.records()
         require(highest_remote(records, build.tag) < build.meta["versionCode"], "存在版本号冲突")

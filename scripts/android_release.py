@@ -127,16 +127,27 @@ class Build:
         require(self.meta == self.metadata(self.data, code), "成品、源码提交或分发配置与构建记录不一致")
 
 
+def write_qr(url, path, scale=10):
+    if shutil.which("qrencode"):
+        run("qrencode", "-s", str(scale), "-o", path, url)
+    elif shutil.which("xcrun"):
+        run("xcrun", "swift", "scripts/qrcode.swift", url, path, str(scale))
+    else:
+        raise FileNotFoundError("请安装 qrencode 或 macOS Xcode 命令行工具")
+
+
 def qr_code(cnb):
     path = OUTPUT / f"{cnb.repo.replace('/', '-')}.png"
     try:
         OUTPUT.mkdir(parents=True, exist_ok=True)
-        if shutil.which("qrencode"):
-            run("qrencode", "-s", "10", "-o", path, cnb.home)
-            return path
-        if shutil.which("xcrun"):
-            run("xcrun", "swift", "scripts/qrcode.swift", cnb.home, path)
-            return path
+        write_qr(cnb.home, path)
+        return path
     except (OSError, subprocess.CalledProcessError):
         return "生成失败，可直接分享首页链接"
-    return "未生成，请安装 qrencode 或 macOS Xcode 命令行工具"
+
+
+def download_qr(url):
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "download.png"
+        write_qr(url, path, scale=6)
+        return path.read_bytes()

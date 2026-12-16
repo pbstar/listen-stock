@@ -61,8 +61,8 @@
 ```
 
 - `--build-only` 需要联网读取 CNB 版本记录，但不会写入远端。按提示输入签名密码。产物在 `~/Downloads/listen-stock-releases/0.15/`，包括签名 APK 与 `build.json`。
-- `--publish-only` 要求源码提交、仓库、域名配置和 APK 与构建记录一致。更新说明按换行分项，最多 100 条、8 KiB。首次尝试发布时生成 `publish.json`，重试请保留原文件并沿用相同说明。
-- 完整发布会将 APK 上传至 CNB Release，经匿名回读校验后，在 CNB 的一次提交中更新首页和版本清单。发布者只需分享一次仓库首页或 `~/Downloads/listen-stock-releases/` 下的二维码。
+- `--publish-only` 要求源码提交、仓库、域名配置和 APK 与构建记录一致。更新说明按换行分项，最多 100 条、8 KiB，写入应用内更新清单和 CNB Release，下载首页不展示。首次尝试发布时生成 `publish.json`，重试请保留原文件并沿用相同说明。
+- 完整发布会将 APK 上传至 CNB Release，经匿名回读校验后，在 CNB 的一次提交中更新首页、版本清单和 `download-<版本号>.png`。首页二维码直达该版 APK。长期分享请使用仓库首页链接或 `~/Downloads/listen-stock-releases/` 下的首页二维码。
 
 ## 复核与撤回
 

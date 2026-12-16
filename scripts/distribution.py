@@ -88,22 +88,25 @@ class Distribution:
             require(head == commit, "远端 main 已被其他提交更新，请人工核查发布结果")
 
 
+def qr_name(manifest):
+    return f"download-{manifest['versionName']}.png"
+
+
 def pages(manifest):
     version = manifest["versionName"]
-    notes = "\n".join("- " + line for line in manifest["releaseNotes"])
     readme = f"""# 摸鱼听盘
 
 [下载 Android 安装包 {version}]({manifest['apkUrl']})　·　{manifest['size'] / 1048576:.1f} MiB
 
 支持 Android 13 及以上版本。发布日期 {manifest['publishedAt']}。
 
-## 本次更新
+**手机扫码下载 {version}**
 
-{notes}
+![摸鱼听盘 {version} 安装包下载二维码](./{qr_name(manifest)})
 
 ## 安装说明
 
-1. 在系统浏览器中打开本页，点击上方链接下载 APK。
+1. 用手机扫码或点击上方链接下载 APK。若扫码后无法下载，请在系统浏览器中打开链接。
 2. 打开安装包，如有提示，请允许当前来源安装应用，并在系统页面确认。
 3. 已安装 `cn.pbstar.listenstock` 正式版的用户可直接覆盖升级。更新会中断监听，请安装后重新打开应用。
 
