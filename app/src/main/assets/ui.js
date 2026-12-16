@@ -1,7 +1,7 @@
 export const el = id => document.getElementById(id);
 export const field = id => /** @type {HTMLButtonElement | HTMLInputElement} */ (el(id));
 
-// 仅用于完全由行情生成的内容块。未变化时保留原节点，避免打断点击或滑动。
+// 仅用于由状态生成、没有编辑草稿的内容块。未变化时保留原节点，避免打断点击或滑动。
 const markup = new WeakMap();
 export function updateHtml(node, html) {
   if (markup.get(node) === html) return;

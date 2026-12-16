@@ -188,3 +188,15 @@ nav button[data-act=add] { color: var(--accent); }
   .indices { grid-template-columns: repeat(3, 1fr); }
   .index strong { font-size: 14px; }
 }
+
+.brand .update-dot::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--up);
+  box-shadow: 0 0 0 2px var(--page);
+}

@@ -3,6 +3,7 @@ import {el, field, openDialog, toast} from './ui.js';
 import {home, updateHome} from './home.js';
 import {openGlobal} from './global.js';
 import {detail, openDetail} from './detail.js';
+import {setupUpdates} from './update.js';
 import {addAlarm, batteryDialog, chooseSetting, openPicker, settings, syncSettings, updateSettings} from './settings.js';
 import {manage, messages, removalDialog, results, search, updateManage, updateMessages} from './screens.js';
 
@@ -19,6 +20,7 @@ let state, screen = 'home', code = '', controller, matches, searchId = 0;
 let touchedRow, swipeStart;
 const stocks = () => state.book.stocks;
 const activeDialog = () => page.querySelector('dialog[open]');
+const updates = setupUpdates(syncNavigation, () => screen === 'home' && state?.open === false && !activeDialog());
 const screens = {
   home: () => home(view),
   settings: () => settings(state),
@@ -53,6 +55,7 @@ function render() {
   if (screen === 'manage') updateManage(state);
   if (screen === 'detail') controller = openDetail(code, state);
   syncNavigation();
+  updates.sync();
   if (screen === 'add') {
     matches = [];
     field('keyword').focus();
@@ -108,6 +111,7 @@ function sync() {
   if (!page.dataset.screen) return render();
   if (screen === 'home') {
     updateHome(state, view);
+    updates.sync();
     return controller?.update(state);
   }
   if (screen === 'manage') return updateManage(state);
@@ -188,6 +192,7 @@ function sort(key) {
 
 const actions = {
   back, sort, join, close: confirmRemoval, voice: toggleVoice,
+  update: updates.open,
   pick: id => openPicker(state, id),
   choose: value => chooseSetting(state, value, change),
   cancel: id => change('cancel', id),
@@ -274,7 +279,10 @@ window.portState = json => {
   state = next;
   sync();
 };
-window.portVisibility = visible => controller?.show(visible);
+window.portVisibility = visible => {
+  controller?.show(visible);
+  updates.visibility(visible);
+};
 window.portMessages = () => go('bell');
 window.portBack = back;
 window.portBattery = () => {

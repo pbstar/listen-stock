@@ -33,6 +33,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
     private final ExecutorService io = Executors.newFixedThreadPool(3);
     private WebView page;
     private MarketEngine engine;
+    private AppUpdater updater;
     private boolean handlesBack;
     private boolean ready;
     private boolean backgroundFailed;
@@ -44,6 +45,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         engine = ((ListenApp) getApplication()).engine;
+        updater = ((ListenApp) getApplication()).updater;
         permissions = new AlertPermissions(this, engine, this::emit, saved);
         page = new WebView(this);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
@@ -122,6 +124,13 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
                 engine.publish();
                 if (backgroundFailed) warnBackground();
                 openMessages();
+                if (resumed) updater.attach(MainActivity.this);
+            });
+        }
+
+        @JavascriptInterface public void update(String action) {
+            onPage(() -> {
+                if (ready && resumed) updater.action(MainActivity.this, action);
             });
         }
 
@@ -184,6 +193,10 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
 
     @Override public String quoteView() { return quoteView; }
 
+    void updateState(String state) {
+        if (ready && resumed) emit("window.portUpdate(" + JSONObject.quote(state) + ")");
+    }
+
     @Override public void changed(String state) {
         if (ready) emit("window.portState(" + JSONObject.quote(state) + ")");
     }
@@ -237,6 +250,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         engine.attach(this);
         openMessages();
         if (ready) emit("window.portVisibility(true)");
+        if (ready) updater.attach(this);
         syncBackground();
     }
 
@@ -259,6 +273,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
 
     @Override protected void onPause() {
         resumed = false;
+        updater.detach(this);
         if (ready) emit("window.portVisibility(false)");
         engine.detach(this);
         super.onPause();

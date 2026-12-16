@@ -142,6 +142,13 @@ export function settings(s) {
     <p class="tip">开启分组后，仅在 A 股交易时段监控勾选的项目。</p>
     ${Object.keys(groups).map(key => monitorPanel(s, key)).join('')}
     <p class="tip">定时播报从 09:30 和 13:00 开始计时。盘中开启或调整播报间隔后重新计时。</p>
+    <h2 class="section-title">关于</h2>
+    <section class="panel">
+      <button class="line" id="checkUpdate" data-act="update" aria-haspopup="dialog">
+        <span>检查更新<small id="installedVersion"></small></span>
+        <span id="updateStatus" class="active"></span>${icon('down')}
+      </button>
+    </section>
     <dialog id="settingsPicker" aria-labelledby="pickerTitle"></dialog>`;
 }
 
