@@ -28,7 +28,7 @@ android {
 
     defaultConfig {
         applicationId 'cn.pbstar.listenstock'
-        minSdk 28
+        minSdk 33
         targetSdk 37
         versionCode releaseCode
         versionName releaseName

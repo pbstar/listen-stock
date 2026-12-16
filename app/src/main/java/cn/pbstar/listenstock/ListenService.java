@@ -10,7 +10,6 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.graphics.drawable.Icon;
-import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
 import android.widget.Toast;
@@ -38,7 +37,7 @@ public final class ListenService extends Service {
             return START_NOT_STICKY;
         }
         try {
-            foreground();
+            startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         } catch (IllegalStateException | SecurityException e) {
             Log.w("ListenStock", "系统拒绝后台监听", e);
             stopSelf();
@@ -51,14 +50,6 @@ public final class ListenService extends Service {
         }
         engine.background(this);
         return START_NOT_STICKY;
-    }
-
-    private void foreground() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            startForeground(1, notification());
-            return;
-        }
-        startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
     }
 
     private static PendingIntent open(Context context, boolean messages) {

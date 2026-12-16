@@ -3,7 +3,6 @@ package cn.pbstar.listenstock;
 import android.content.Context;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -29,8 +28,7 @@ final class SpeechOutput {
     private final Context context;
     private final Events events;
     private final AudioManager audio;
-    private final Runnable checkMode = this::checkMode;
-    private AudioManager.OnModeChangedListener listener;
+    private final AudioManager.OnModeChangedListener listener = mode -> checkMode();
     private boolean inCall;
     private final PowerManager.WakeLock wake;
     private final Runnable timeout = () -> recover("语音引擎超时");
@@ -50,35 +48,25 @@ final class SpeechOutput {
         wake = context.getSystemService(PowerManager.class)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ListenStock:Speech");
         wake.setReferenceCounted(false);
-        if (Build.VERSION.SDK_INT >= 31) {
-            listener = mode -> {
-                if (current != null || inCall) checkMode();
-            };
-            audio.addOnModeChangedListener(context.getMainExecutor(), listener);
-        }
+        audio.addOnModeChangedListener(context.getMainExecutor(), listener);
     }
 
-    // 不申请音频焦点。旧系统仅在播报或等待通话结束时检查音频模式。
+    // 播报开始和音频模式变化时重新确认通话状态，不申请音频焦点。
     private void checkMode() {
-        if (closed) return;
-        main.removeCallbacks(checkMode);
+        if (closed || (current == null && !inCall)) return;
         if (audio.getMode() != AudioManager.MODE_NORMAL) {
             pauseForCall();
         } else if (inCall) {
             inCall = false;
             events.next();
-        } else if (current != null && Build.VERSION.SDK_INT < 31) {
-            main.postDelayed(checkMode, 400);
         }
     }
 
     private void pauseForCall() {
-        if (!inCall) {
-            inCall = true;
-            stop();
-            events.retry("通话中");
-        }
-        if (Build.VERSION.SDK_INT < 31) main.postDelayed(checkMode, 1000);
+        if (inCall) return;
+        inCall = true;
+        stop();
+        events.retry("通话中");
     }
 
     // 等引擎可用后才出队，等待期间仍可合并、替换和淘汰待播内容。
@@ -169,7 +157,6 @@ final class SpeechOutput {
 
     private void clearCurrent() {
         current = null;
-        if (!inCall) main.removeCallbacks(checkMode);
         main.removeCallbacks(timeout);
         if (wake.isHeld()) wake.release();
     }
@@ -190,7 +177,7 @@ final class SpeechOutput {
 
     void close() {
         closed = true;
-        if (Build.VERSION.SDK_INT >= 31) audio.removeOnModeChangedListener(listener);
+        audio.removeOnModeChangedListener(listener);
         main.removeCallbacksAndMessages(null);
         stop();
         shutdown();

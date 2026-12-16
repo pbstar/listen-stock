@@ -7,7 +7,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInstaller;
 import android.net.Uri;
-import android.os.Build;
 import android.provider.Settings;
 import java.io.File;
 import java.io.FileInputStream;
@@ -39,9 +38,7 @@ final class UpdateInstaller {
                 PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(context.getPackageName());
         params.setSize(apk.length());
-        if (Build.VERSION.SDK_INT >= 31) {
-            params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED);
-        }
+        params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED);
         int id = installer.createSession(params);
         try (PackageInstaller.Session session = installer.openSession(id);
              FileInputStream input = new FileInputStream(apk);
@@ -60,9 +57,8 @@ final class UpdateInstaller {
     void commit(int id) throws IOException {
         Intent result = new Intent(context, Result.class);
         // 系统须填入安装状态和用户确认 Intent，回调仅发送给本应用的非导出组件。
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
-        PendingIntent callback = PendingIntent.getBroadcast(context, id, result, flags);
+        PendingIntent callback = PendingIntent.getBroadcast(context, id, result,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
         try (PackageInstaller.Session session = installer.openSession(id)) {
             active = id;
             session.commit(callback.getIntentSender());
@@ -105,7 +101,7 @@ final class UpdateInstaller {
 
     private String confirm(Activity activity, int id, Intent result) {
         try {
-            Intent prompt = result.getParcelableExtra(Intent.EXTRA_INTENT);
+            Intent prompt = result.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class);
             if (activity != null && prompt != null) {
                 activity.startActivity(prompt);
                 return null;

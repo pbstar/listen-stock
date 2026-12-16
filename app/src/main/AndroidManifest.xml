@@ -12,7 +12,7 @@
         </intent>
     </queries>
     <application android:name=".ListenApp" android:label="摸鱼听盘" android:icon="@mipmap/launcher"
-        android:dataExtractionRules="@xml/backup_rules" android:allowBackup="false" android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/backup_rules" android:allowBackup="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false">
         <activity android:name=".MainActivity" android:exported="true"

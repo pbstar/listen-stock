@@ -95,7 +95,7 @@ def pages(manifest):
 
 [下载 Android 安装包 {version}]({manifest['apkUrl']})　·　{manifest['size'] / 1048576:.1f} MiB
 
-支持 Android 9 及以上版本。发布日期 {manifest['publishedAt']}。
+支持 Android 13 及以上版本。发布日期 {manifest['publishedAt']}。
 
 ## 本次更新
 

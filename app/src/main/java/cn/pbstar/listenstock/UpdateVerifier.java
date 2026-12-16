@@ -39,7 +39,8 @@ final class UpdateVerifier {
     static void verify(Context context, UpdateRelease release, File file) throws IOException {
         digest(release, file);
         PackageManager manager = context.getPackageManager();
-        int flags = PackageManager.GET_SIGNING_CERTIFICATES;
+        PackageManager.PackageInfoFlags flags = PackageManager.PackageInfoFlags.of(
+                PackageManager.GET_SIGNING_CERTIFICATES);
         try {
             PackageInfo current = manager.getPackageInfo(context.getPackageName(), flags);
             PackageInfo archive = manager.getPackageArchiveInfo(file.getAbsolutePath(), flags);

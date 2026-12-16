@@ -9,7 +9,6 @@ import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
 import android.hardware.display.DisplayManager;
 import android.net.Uri;
-import android.os.Build;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
@@ -105,9 +104,8 @@ final class FloatingAlert {
     }
 
     private Context windowContext() {
-        if (Build.VERSION.SDK_INT < 30) return app;
         Display display = app.getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
-        return app.createDisplayContext(display).createWindowContext(TYPE_APPLICATION_OVERLAY, null);
+        return app.createWindowContext(display, TYPE_APPLICATION_OVERLAY, null);
     }
 
     private WindowManager.LayoutParams params() {
