@@ -1,4 +1,4 @@
-package com.pbstar.listenstock;
+package cn.pbstar.listenstock;
 
 import java.util.ArrayList;
 import java.util.Collection;

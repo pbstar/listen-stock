@@ -1,4 +1,4 @@
-"""在本机生成并复核可覆盖 0.14 的正式安装包。"""
+"""在本机生成正式安装包，核对应用 ID、版本和签名。"""
 
 import json
 import os
@@ -13,7 +13,8 @@ from cnb import APK_LIMIT, VERSION, require, sha256
 
 OUTPUT = Path.home() / "Downloads/listen-stock-releases"
 KEY = Path.home() / ".android/listen-stock-release/listen-stock-release.p12"
-# 取自 0.14 正式包的签名证书，不能从本次待发包动态推断。
+APPLICATION_ID = "cn.pbstar.listenstock"
+# 固定正式签名证书的 SHA-256，不能从待发包动态推断。
 CERT = "425c7d90ce5d426d2dfdc880048cf289bec48201c66d4a0f183ba105aad0953d"
 
 
@@ -57,21 +58,22 @@ def verify(apk, version, code):
     run(sdk / "zipalign", "-c", "-p", "4", apk)
     output = run(sdk / "apksigner", "verify", "--print-certs", apk, capture=True)
     digests = re.findall(r"^Signer #\d+ certificate SHA-256 digest:\s*([0-9a-fA-F]+)$", output, re.M)
-    require([s.lower() for s in digests] == [CERT], "签名证书与 0.14 正式版不匹配")
+    require([s.lower() for s in digests] == [CERT], "APK 签名与正式签名证书不匹配")
     info = run(sdk / "aapt", "dump", "badging", apk, capture=True)
     package = re.search(r"^package: (.+)$", info, re.M)
     sdk_level = re.search(r"^sdkVersion:'(\d+)'", info, re.M)
     require(package and sdk_level, "无法读取 APK 元数据")
     fields = dict(re.findall(r"(\w+)='([^']*)'", package[1]))
-    require(fields.get("name") == "com.pbstar.listenstock" and fields.get("versionCode") == str(code)
-            and fields.get("versionName") == version and sdk_level[1] == "28", "包名、版本或最低系统要求不符")
+    require(fields.get("name") == APPLICATION_ID, f"APK 包名不符，预期为 {APPLICATION_ID}")
+    require(fields.get("versionCode") == str(code) and fields.get("versionName") == version
+            and sdk_level[1] == "28", "版本或最低系统要求不符")
     require(0 < apk.stat().st_size <= APK_LIMIT, "APK 须大于 0 且不超过 64 MiB")
     return apk.read_bytes()
 
 
 def sign(apk, cnb, version, code):
     sdk = tools()
-    require(KEY.is_file(), f"未找到原正式签名文件 {KEY}")
+    require(KEY.is_file(), f"未找到正式签名文件 {KEY}")
     run("./gradlew", ":app:assembleRelease", ":app:lintRelease",
         f"-PreleaseName={version}", f"-PreleaseCode={code}",
         f"-PcnbRepo={cnb.repo}", f"-PcnbHosts={cnb.hosts}")
@@ -93,8 +95,9 @@ class Build:
         self.tag = "v" + version
 
     def metadata(self, data, code):
-        return dict(versionCode=code, versionName=self.version, minSdk=28, size=len(data),
-                    sha256=sha256(data), repo=self.cnb.repo, hosts=self.cnb.hosts, sourceCommit=self.commit)
+        return dict(applicationId=APPLICATION_ID, versionCode=code, versionName=self.version, minSdk=28,
+                    size=len(data), sha256=sha256(data), repo=self.cnb.repo, hosts=self.cnb.hosts,
+                    sourceCommit=self.commit)
 
     def build(self, code):
         require(not self.directory.exists(), "本地已有该版本，请使用 --publish-only 或提升版本名")

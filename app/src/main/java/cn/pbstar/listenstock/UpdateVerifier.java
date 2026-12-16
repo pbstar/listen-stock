@@ -1,4 +1,4 @@
-package com.pbstar.listenstock;
+package cn.pbstar.listenstock;
 
 import android.content.Context;
 import android.content.pm.PackageInfo;

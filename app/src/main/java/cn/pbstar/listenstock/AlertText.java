@@ -1,4 +1,4 @@
-package com.pbstar.listenstock;
+package cn.pbstar.listenstock;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;

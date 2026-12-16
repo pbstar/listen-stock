@@ -1,4 +1,4 @@
-package com.pbstar.listenstock;
+package cn.pbstar.listenstock;
 
 import android.net.Uri;
 import java.io.BufferedReader;

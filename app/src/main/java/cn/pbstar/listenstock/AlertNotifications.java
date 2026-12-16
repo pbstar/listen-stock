@@ -1,4 +1,4 @@
-package com.pbstar.listenstock;
+package cn.pbstar.listenstock;
 
 import android.Manifest;
 import android.app.Activity;
@@ -21,8 +21,6 @@ final class AlertNotifications {
     AlertNotifications(Context context) {
         prefs = context.getSharedPreferences("listen", Context.MODE_PRIVATE);
         manager = context.getSystemService(NotificationManager.class);
-        // 旧版首次启动即写入 book，须在 WatchBook 初始化之前迁移。
-        if (!prefs.contains(KEY)) setEnabled(prefs.contains("book") && allowed());
     }
 
     private boolean channelBlocked() {
