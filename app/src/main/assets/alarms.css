@@ -19,10 +19,7 @@ main[data-screen="alarms"] { padding-bottom: 84px; }
 .alarm-stock h2 { overflow-wrap: anywhere; }
 .alarm-stock strong { text-align: right; font-size: 16px; font-weight: 600; }
 .alarm-stock small { margin-top: 2px; }
-.alarm-row {
-  min-height: 52px;
-  padding-left: 12px;
-}
+.alarm-row { min-height: 52px; }
 .alarm-row span:first-child { flex: 1; overflow-wrap: anywhere; }
 .alarm-row span + span { font-size: 14px; }
 .alarm-row button { margin-right: -8px; color: var(--muted); }
