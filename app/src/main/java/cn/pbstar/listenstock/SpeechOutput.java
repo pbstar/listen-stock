@@ -69,7 +69,8 @@ final class SpeechOutput {
         events.retry("通话中");
     }
 
-    // 等引擎可用后才出队，等待期间仍可合并、替换和淘汰待播内容。
+    boolean unavailable() { return waiting || inCall; }
+
     boolean prepare() {
         if (closed || waiting || inCall) return false;
         if (audio.getMode() != AudioManager.MODE_NORMAL) {
@@ -142,8 +143,8 @@ final class SpeechOutput {
         Log.w("ListenStock", reason + "，重建语音引擎");
         stop();
         shutdown();
-        events.retry(reason);
         defer();
+        events.retry(reason);
     }
 
     private void defer() {

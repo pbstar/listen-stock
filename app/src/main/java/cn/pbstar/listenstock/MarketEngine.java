@@ -31,6 +31,7 @@ final class MarketEngine {
     final AlertNotifications alerts;
     final FloatingAlert floating;
     private final WatchBook book;
+    private final HeadsetMonitor headset;
     private final TradingCalendar calendar;
     private final ScreenOffMonitor screenOff;
     private final MarketFeed feed;
@@ -49,6 +50,12 @@ final class MarketEngine {
         alerts = new AlertNotifications(context);
         floating = new FloatingAlert(context);
         book = new WatchBook(context);
+        headset = new HeadsetMonitor(context, () -> {
+            book.disableVoice();
+            syncOutput();
+            publish();
+        });
+        headset.sync(book.voice());
         calendar = new TradingCalendar(context);
         screenOff = new ScreenOffMonitor(context);
         feed = new MarketFeed(context);
@@ -134,6 +141,7 @@ final class MarketEngine {
     }
 
     private void syncOutput() {
+        headset.sync(book.voice());
         if (!started || (!book.voice() && !floating.enabled()) || !needsBackground()) {
             if (announcer != null) announcer.close();
             announcer = null;

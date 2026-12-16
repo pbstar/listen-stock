@@ -34,6 +34,15 @@ final class WatchBook {
         }
     }
 
+    void disableVoice() {
+        try {
+            data.put("voice", false);
+            save();
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     JSONArray stocks() { return data.optJSONArray("stocks"); }
     Set<String> codes() { return codes; }
     JSONArray alarms() { return data.optJSONArray("alarms"); }
