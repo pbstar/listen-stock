@@ -94,7 +94,7 @@ final class MarketApi {
             String[] f = matcher.group(2).split(tencent ? "~" : ",", -1);
             JSONObject row;
             if (tencent) row = full(f);
-            else if (code.startsWith("gb_")) row = us(f, now.us);
+            else if (code.startsWith("gb_")) row = us(f, now);
             else if (code.startsWith("hf_")) row = global(f, true);
             else if (code.startsWith("int_") || code.startsWith("znb_")) row = global(f, false);
             else row = china(f, code);
@@ -147,12 +147,13 @@ final class MarketApi {
         }
     }
 
-    private static JSONObject us(String[] f, String session) throws JSONException {
-        if (f.length < 23 || number(f[12]) <= 0) return null;
-        boolean ext = !"休市".equals(session) && !"盘中".equals(session) && number(f[21]) > 0;
-        String change = f[ext ? 22 : 2];
-        if (number(f[ext ? 21 : 1]) <= 0 || change.isEmpty() || change.equals("--")) return null;
-        return new JSONObject().put("cap", number(f[12])).put("pct", number(change));
+    private static JSONObject us(String[] f, MarketTime now) throws JSONException {
+        if (f.length < 23 || f[0].trim().isEmpty() || !QuoteTime.recentUs(f[3], now.cn)) return null;
+        boolean ext = !"休市".equals(now.us) && !"盘中".equals(now.us) && number(f[21]) > 0;
+        double cap = number(f[12]);
+        double change = number(f[ext ? 22 : 2], Double.NaN);
+        if (cap <= 0 || number(f[ext ? 21 : 1]) <= 0 || !Double.isFinite(change)) return null;
+        return new JSONObject().put("cap", cap).put("pct", change);
     }
 
     private static JSONObject base(String name, double price, double close, String time)

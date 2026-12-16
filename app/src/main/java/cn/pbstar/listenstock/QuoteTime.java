@@ -2,7 +2,9 @@ package cn.pbstar.listenstock;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.concurrent.TimeUnit;
 
 final class QuoteTime {
     private static final long MAX_LAG_MS = 60_000L;
@@ -25,6 +27,13 @@ final class QuoteTime {
 
     static boolean fresh(long quoted, long now, long sessionStart) {
         return quoted >= sessionStart && accept(quoted, now, 0) && now - quoted <= MAX_LAG_MS;
+    }
+
+    // 新浪美股第 4 列为北京时间。保留连休前的收盘价，排除长期停更的历史报价。
+    static boolean recentUs(String timestamp, ZonedDateTime nowChina) {
+        long quoted = parse(timestamp, nowChina.getZone());
+        long age = nowChina.toInstant().toEpochMilli() - quoted;
+        return quoted > 0 && age >= -TimeUnit.MINUTES.toMillis(5) && age <= TimeUnit.DAYS.toMillis(7);
     }
 
     static boolean reached(long quoted, long created, double price, double target, boolean above) {
