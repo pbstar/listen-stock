@@ -61,9 +61,9 @@ function switchPanel(id, title, hint) {
 export function settings(s) {
   return header('设置') + `
     <h2 class="section-title">提醒方式</h2>
-    ${switchPanel('voice', '语音播报', '使用语音朗读行情提醒')}
-    ${switchPanel('floating', '浮窗播报', '在其他应用上方显示行情提醒')}
-    ${switchPanel('notifications', '系统通知', '在通知栏显示行情提醒')}
+    ${switchPanel('voice', '语音播报', '使用语音朗读行情提醒，与首页图标同步')}
+    ${switchPanel('floating', '浮窗播报', '在其他应用上方显示行情提醒悬浮球')}
+    ${switchPanel('notifications', '系统通知', '在通知栏显示行情提醒，支持手表等设备')}
     <p class="tip" id="monitorTip" role="status"></p>
     <h2 class="section-title">后台运行</h2>
     ${switchPanel('screenOff', '锁屏持续监听', '锁屏后继续监控行情，会增加耗电')}
