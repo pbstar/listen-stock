@@ -2,6 +2,7 @@ package cn.pbstar.listenstock;
 
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.ViewConfiguration;
@@ -14,6 +15,7 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
 final class FloatingCard extends LinearLayout {
     private final int slop;
+    private final int inset;
     private float start;
     private int top;
     private boolean moved, dragging;
@@ -25,20 +27,22 @@ final class FloatingCard extends LinearLayout {
     FloatingCard(Context context) {
         super(context);
         slop = ViewConfiguration.get(context).getScaledTouchSlop();
+        // 只缩小可见部分，保留 38dp 的点击和拖动区域。
+        inset = dp(2);
         setGravity(Gravity.CENTER_VERTICAL);
         ImageView icon = new ImageView(context);
         // 桌面图标的形状由系统决定，浮窗单独使用圆形背景。
         GradientDrawable circle = (GradientDrawable) context.getDrawable(R.drawable.launcher_background).mutate();
         circle.setShape(GradientDrawable.OVAL);
-        icon.setBackground(circle);
+        icon.setBackground(new InsetDrawable(circle, inset));
         icon.setImageResource(R.drawable.quote_mark);
-        int inset = dp(5);
-        icon.setPadding(inset, inset, inset, inset);
+        int padding = inset + dp(4);
+        icon.setPadding(padding, padding, padding, padding);
         icon.setContentDescription("摸鱼听盘");
         addView(icon, dp(38), dp(38));
         content = new TickerText(context);
         LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT);
-        layout.setMargins(dp(8), dp(5), dp(14), dp(5));
+        layout.setMargins(dp(8) - inset, dp(5), dp(14) + inset, dp(5));
         addView(content, layout);
     }
 
@@ -88,7 +92,9 @@ final class FloatingCard extends LinearLayout {
 
     void render(String text, boolean folded, long startedAt, long duration, int position) {
         boolean expanded = text != null && !folded;
-        setBackground(expanded ? background() : null);
+        setBackground(expanded ? new InsetDrawable(background(), inset) : null);
+        // 背景的内缩不计入布局，避免展开时把浮窗重新撑高。
+        setPadding(0, 0, 0, 0);
         setContentDescription(text == null ? "查看听盘消息" : folded ? "展开播报" : "折叠播报");
         content.setVisibility(expanded ? VISIBLE : GONE);
         if (expanded) content.show(text, startedAt, duration, position);
