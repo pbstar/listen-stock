@@ -1,9 +1,9 @@
 package cn.pbstar.listenstock;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalTime;
+import java.util.Locale;
 
 final class AlertText {
     private AlertText() {}
@@ -37,9 +37,11 @@ final class AlertText {
     }
 
     static String money(double value) {
-        boolean useYi = value >= 1e8;
-        BigDecimal amount = BigDecimal.valueOf(value).movePointLeft(useYi ? 8 : 4);
-        return amount.setScale(1, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString() + (useYi ? "亿" : "万");
+        double amount = Math.abs(value);
+        if (amount >= 1e12) return String.format(Locale.ROOT, "%.2f万亿", value / 1e12);
+        if (amount >= 1e8) return String.format(Locale.ROOT, "%.1f亿", value / 1e8);
+        if (amount >= 1e4) return String.format(Locale.ROOT, "%.0f万", value / 1e4);
+        return String.format(Locale.ROOT, "%.0f元", value);
     }
 
     private static String number(double value) {

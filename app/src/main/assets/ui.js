@@ -29,25 +29,26 @@ export const price = (code, v) => v > 0 ? fixed(v, decimals(code)) : '—';
 export const label = (stock, q) => esc(q?.name || stock.name || stock.code);
 export const codeText = code => code.toUpperCase();
 
-// 与 watch-stock 一致，成交量以手计，金额以元计，两者保留的小数位不同。
-const moneySteps = [[1e12, '万亿', 2], [1e8, '亿', 1], [1e4, '万', 0]];
-const volumeSteps = [[1e8, '亿', 2], [1e4, '万', 1]];
-
-function scaled(value, steps, suffix = '') {
+export function formatMoney(value, suffix = '') {
   if (!Number.isFinite(value) || !value) return '—';
-  for (const [limit, unit, digits] of steps) {
-    if (Math.abs(value) >= limit) return fixed(value / limit, digits) + unit;
-  }
+  const amount = Math.abs(value);
+  if (amount >= 1e12) return fixed(value / 1e12, 2) + '万亿';
+  if (amount >= 1e8) return fixed(value / 1e8, 1) + '亿';
+  if (amount >= 1e4) return fixed(value / 1e4, 0) + '万';
   return fixed(value, 0) + suffix;
 }
 
-export const formatMoney = value => scaled(value, moneySteps);
-export const formatVolume = value => scaled(value, volumeSteps);
+export function formatVolume(value) {
+  if (!Number.isFinite(value) || !value) return '—';
+  if (Math.abs(value) >= 1e8) return fixed(value / 1e8, 2) + '亿';
+  if (Math.abs(value) >= 1e4) return fixed(value / 1e4, 1) + '万';
+  return fixed(value, 0);
+}
 
 export function lockAmount(q) {
   if (q?.stale || (q?.side !== '涨停' && q?.side !== '跌停')) return '';
   if (!Number.isFinite(q.locked) || q.locked <= 0) return '';
-  return scaled(q.locked, moneySteps, '元');
+  return formatMoney(q.locked, '元');
 }
 
 const paths = {
