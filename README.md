@@ -116,14 +116,6 @@
 - **数据来源**　行情来自新浪和腾讯，指数、板块和全球品种见[行情配置](app/src/main/assets/market.json)。A 股休市日参考[深交所交易日历](https://www.szse.cn/aboutus/calendar/)，日历不可用且没有缓存时按周一至周五判断。
 - **问题反馈**　欢迎在 [GitHub Issues](https://github.com/pbstar/listen-stock/issues) 提交问题和建议。
 
-<p align="center">
-  <strong>微信扫码加入 ListenStock 交流群</strong><br>
-  <a href="docs/images/wechat-group.jpg">
-    <img src="docs/images/wechat-group.jpg" width="300" alt="ListenStock 微信交流群二维码">
-  </a><br>
-  <sub>二维码在 2026 年 12 月 24 日前有效，点击图片可查看原图。</sub>
-</p>
-
 ---
 
 [摸鱼看盘（VS Code 版）](https://github.com/pbstar/watch-stock) · [MIT License](LICENSE)
