@@ -109,7 +109,7 @@ final class FloatingCard extends LinearLayout {
 
     private GradientDrawable background() {
         GradientDrawable shape = new GradientDrawable();
-        shape.setColor(0xe6ffffff);
+        shape.setColor(0xb3ffffff);
         shape.setCornerRadius(dp(24));
         shape.setStroke(dp(1), 0xffe9eaf3);
         return shape;
