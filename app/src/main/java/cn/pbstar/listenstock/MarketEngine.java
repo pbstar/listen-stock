@@ -29,7 +29,7 @@ final class MarketEngine {
     private final WatchBook book;
     private final HeadsetMonitor headset;
     private final TradingCalendar calendar;
-    private final ScreenOffMonitor screenOff;
+    final BackgroundMonitor background;
     private final MarketFeed feed;
     private final Monitor monitor;
     private final Runnable tick = this::poll;
@@ -37,7 +37,7 @@ final class MarketEngine {
     private Listener listener;
     private ListenService service;
     private Announcer announcer;
-    private boolean started;
+    private boolean started, sessionOpen, starting;
 
     MarketEngine(Context context) {
         this.context = context;
@@ -51,7 +51,7 @@ final class MarketEngine {
         });
         headset.sync(book.voice());
         calendar = new TradingCalendar(context);
-        screenOff = new ScreenOffMonitor(context);
+        background = new BackgroundMonitor(context);
         feed = new MarketFeed(context);
         monitor = new Monitor(feed, book);
         requests = new MarketRequests(workers, feed, book, state, this::view, this::process, this::publish);
@@ -70,25 +70,23 @@ final class MarketEngine {
         }
     }
 
-    boolean needsBackground() { return book.needsBackground() || (announcer != null && announcer.draining()); }
-
-    boolean screenOffAllowed() { return screenOff.allowed(); }
-
-    boolean screenOff(boolean enabled) {
-        screenOff.setEnabled(enabled);
-        syncScreenOff(new MarketTime());
+    void setAutoMonitor(boolean enabled) {
+        background.setEnabled(enabled);
+        lifecycle(new MarketTime(), listener != null);
         publish();
-        return screenOff.enabled();
     }
 
-    private void syncScreenOff(MarketTime now) {
-        screenOff.sync(service != null && book.needsBackground(), now);
+    void pauseToday() {
+        MarketTime now = new MarketTime();
+        background.pause(now.date);
+        lifecycle(now, false);
     }
 
-    void resumePolling() {
-        if (service == null || !screenOff.enabled() || !needsBackground()) return;
-        main.removeCallbacks(tick);
-        poll();
+    void restoreSchedule(boolean opening) {
+        MarketTime now = new MarketTime();
+        background.invalidate();
+        lifecycle(now, opening);
+        publish();
     }
 
     String config() { return config.toString(); }
@@ -98,8 +96,9 @@ final class MarketEngine {
     void attach(Listener page) {
         listener = page;
         floating.sync();
-        calendar.refresh(new MarketTime(), workers, this::calendarUpdated);
-        lifecycle();
+        MarketTime now = new MarketTime();
+        calendar.refresh(now, workers, this::calendarUpdated);
+        lifecycle(now, true);
         requestVisible(Trigger.RESUME);
         publish();
     }
@@ -107,42 +106,53 @@ final class MarketEngine {
     void detach(Listener page) {
         if (listener != page) return;
         listener = null;
-        lifecycle();
+        lifecycle(new MarketTime(), false);
     }
 
-    void background(ListenService owner) {
+    void serviceChanged(ListenService owner) {
         service = owner;
-        lifecycle();
+        starting = false;
+        MarketTime now = new MarketTime();
+        lifecycle(now, false);
+        if (owner != null && started && now.open) requests.refresh(Trigger.POLL, now);
         publish();
     }
 
-    private void lifecycle() {
-        MarketTime now = new MarketTime();
-        syncScreenOff(now);
-        boolean run = listener != null || (service != null && needsBackground());
-        if (started && !run) monitor.reset();
-        started = run;
-        requests.sync(run, listener != null);
-        syncOutput();
-        schedule(now);
+    private void lifecycle(MarketTime now, boolean mayStart) {
+        sessionOpen = now.open;
+        boolean wanted = background.sync(book.hasMonitors(), now);
+        if (mayStart && wanted && service == null && !starting) {
+            starting = ListenService.start(context);
+        }
+        boolean running = wanted && service != null;
+        if (started && (!sessionOpen || (!running && listener == null))) monitor.reset();
+        started = listener != null || running;
+        requests.sync(started, listener != null);
+        boolean finishing = shouldDrain(now);
+        background.keepAwake(running || (finishing && service != null));
+        if (finishing) {
+            drain();
+        } else {
+            if (!running && service != null) service.stopSelf();
+            floating.monitoring(running);
+            syncOutput();
+        }
+        schedule();
     }
 
-    private void schedule(MarketTime now) {
+    private boolean shouldDrain(MarketTime now) {
+        if (announcer == null) return false;
+        if (now.open && (!announcer.draining() || book.hasMonitors())) return false;
+        return listener != null || (service != null && background.enabled() && !background.paused(now));
+    }
+
+    private void schedule() {
         main.removeCallbacks(tick);
-        if (!started) return;
-        // 前台仍需跟进海外市场。后台休市时降低唤醒频率，临近开盘对齐下一场。
-        long delay = listener != null || now.open ? 5_000L
-                : Math.min(60_000L, Math.max(1, now.nextOpening() - now.cn.toInstant().toEpochMilli()));
-        main.postDelayed(tick, delay);
+        if (started) main.postDelayed(tick, 5_000L);
     }
 
     private void calendarUpdated() {
-        floating.syncWindow();
-        if (started) {
-            MarketTime now = new MarketTime();
-            syncScreenOff(now);
-            schedule(now);
-        }
+        lifecycle(new MarketTime(), listener != null);
         publish();
     }
 
@@ -153,21 +163,31 @@ final class MarketEngine {
 
     private void syncOutput() {
         headset.sync(book.voice());
-        if (!started || (!book.voice() && !floating.enabled()) || !needsBackground()) {
-            if (announcer != null) announcer.close();
-            announcer = null;
-            if (service != null && !book.needsBackground()) service.stopSelf();
+        if (announcer != null && announcer.draining() && (!sessionOpen || !book.hasMonitors())) {
+            stopIdleService();
+            return;
+        }
+        if (!started || !sessionOpen || (!book.voice() && !floating.enabled()) || !book.hasMonitors()) {
+            closeOutput();
             return;
         }
         if (announcer == null) announcer = new Announcer(context, this::publish, floating);
-        if (book.needsBackground()) announcer.cancelDrain();
+        announcer.cancelDrain();
         announcer.retain(book);
     }
 
-    private void stopIdleService() {
-        if (book.needsBackground()) return;
+    private void closeOutput() {
         if (announcer != null) announcer.close();
         announcer = null;
+    }
+
+    private void drain() {
+        if (announcer == null) stopIdleService();
+        else if (!announcer.draining()) announcer.drain(this::stopIdleService);
+    }
+
+    private void stopIdleService() {
+        closeOutput();
         if (service != null) service.stopSelf();
         publish();
     }
@@ -177,12 +197,15 @@ final class MarketEngine {
     private void poll() {
         MarketTime now = new MarketTime();
         calendar.refresh(now, workers, this::calendarUpdated);
-        syncScreenOff(now);
+        boolean changed = sessionOpen != now.open || (service != null && !background.allowed());
+        if (changed) {
+            lifecycle(now, listener != null);
+        } else if (service != null && sessionOpen) background.keepAwake(true);
         requests.refresh(Trigger.POLL, now);
-        if (!now.cnSession.equals(state.optString("cnSession")) || !now.us.equals(state.optString("usSession"))) {
+        if (changed || !now.cnSession.equals(state.optString("cnSession")) || !now.us.equals(state.optString("usSession"))) {
             publish();
         }
-        schedule(now);
+        if (!changed) schedule();
     }
 
     void viewChanged() { requestVisible(Trigger.ENTER); }
@@ -199,11 +222,12 @@ final class MarketEngine {
         boolean rulesChanged = stocks || "monitor".equals(action) || "alarm".equals(action) || "cancel".equals(action);
         if (rulesChanged) {
             monitor.retain();
-            syncScreenOff(new MarketTime());
-        }
-        if ("cancel".equals(action) && !book.needsBackground() && announcer != null) {
-            announcer.drain(this::stopIdleService);
-        } else if (rulesChanged || "voice".equals(action)) syncOutput();
+            MarketTime now = new MarketTime();
+            if ("cancel".equals(action) && !book.hasMonitors()) {
+                background.sync(false, now);
+                drain();
+            } else lifecycle(now, listener != null);
+        } else if ("voice".equals(action)) syncOutput();
         if ("addStock".equals(action) && "mine".equals(view())) requestVisible(Trigger.ENTER);
         publish();
         return result;
@@ -214,19 +238,19 @@ final class MarketEngine {
         if (messages.length() == 0) return;
         if (alerts.enabled()) ListenService.notifyAlerts(context, messages);
         if (announcer != null) announcer.accept(messages);
-        if (book.needsBackground()) return;
-        syncScreenOff(now);
-        if (announcer == null) stopIdleService();
-        else announcer.drain(this::stopIdleService);
+        if (book.hasMonitors()) return;
+        background.sync(false, now);
+        drain();
     }
 
     void publish() {
         if (listener == null) return;
         MarketTime now = new MarketTime();
         try {
-            state.put("book", book.summary()).put("open", now.open).put("monitoring", book.needsBackground())
+            state.put("book", book.summary()).put("open", now.open).put("monitoring", book.hasMonitors())
                     .put("cnSession", now.cnSession).put("usSession", now.us)
-                    .put("screenOff", screenOff.enabled()).put("notifications", alerts.enabled())
+                    .put("autoMonitor", background.enabled()).put("pausedToday", background.paused(now))
+                    .put("notifications", alerts.enabled())
                     .put("floating", floating.enabled())
                     .put("speechStatus", announcer == null ? "" : announcer.status);
             listener.changed(state.toString());

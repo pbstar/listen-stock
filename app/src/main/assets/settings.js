@@ -45,9 +45,9 @@ export function pickInterval(s, key, change) {
 }
 
 export function batteryDialog() {
-  return confirmDialog('开启锁屏持续监听？',
+  return confirmDialog('开启后台持续监听？',
     `<strong>在「所有应用」中找到「摸鱼听盘」</strong>
-    选择「不优化耗电」或「允许后台耗电」并确认。授权后返回应用，锁屏监听会自动开启。`, '去设置');
+    选择「不优化耗电」或「允许后台耗电」。锁屏监听会增加耗电。若系统要求允许「闹钟和提醒」，仅用于开盘唤醒，不会响铃。`, '去设置');
 }
 
 function switchPanel(id, title, hint) {
@@ -66,7 +66,7 @@ export function settings(s) {
     ${switchPanel('notifications', '系统通知', '在通知栏显示行情提醒，支持手表等设备')}
     <p class="tip" id="monitorTip" role="status"></p>
     <h2 class="section-title">后台运行</h2>
-    ${switchPanel('screenOff', '锁屏持续监听', '锁屏后继续监控行情，会增加耗电')}
+    ${switchPanel('autoMonitor', '后台持续监听', '<span id="backgroundHint"></span>')}
     <h2 class="section-title">分组监控</h2>
     <p class="tip">仅在 A 股交易时段监控勾选的项目。</p>
     ${Object.keys(s.groups).map(key => monitorPanel(s, key)).join('')}
@@ -104,10 +104,13 @@ export function monitorHint(s, screen = 'settings') {
 }
 
 export function updateSettings(s) {
-  for (const id of ['screenOff', 'notifications', 'voice', 'floating']) {
+  for (const id of ['autoMonitor', 'notifications', 'voice', 'floating']) {
     /** @type {HTMLInputElement} */ (el(id)).checked = id === 'voice' ? s.book.voice : s[id];
   }
-  const reminders = s.book.voice || s.floating || s.notifications;
-  updateHtml(el('monitorTip'), reminders ? monitorHint(s) : '');
+  const reminders = s.book.voice || s.floating || s.notifications || s.autoMonitor;
+  const hint = s.floating && !s.autoMonitor ? '浮窗播报需开启「后台持续监听」' : '';
+  updateHtml(el('monitorTip'), reminders ? monitorHint(s) || hint : '');
+  el('backgroundHint').textContent = s.pausedToday ? '今日已停止，下个交易日自动恢复' :
+    '开盘自动启动，锁屏继续监听，休市自动停止';
   el('alarmStatus').textContent = alarmSummary(s);
 }

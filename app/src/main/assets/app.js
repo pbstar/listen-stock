@@ -173,13 +173,13 @@ page.addEventListener('click', event => {
 page.addEventListener('change', event => {
   const input = event.target;
   if (!(input instanceof HTMLInputElement)) return;
-  if (['screenOff', 'notifications', 'voice', 'floating'].includes(input.id)) {
+  if (['autoMonitor', 'notifications', 'voice', 'floating'].includes(input.id)) {
     const enabled = input.checked;
     input.checked = !enabled;
     if (input.id === 'voice') return toggleVoice();
     if (input.id === 'notifications') return port.notifications(enabled);
     if (input.id === 'floating') return port.floating(enabled);
-    return port.screenOff(enabled);
+    return port.autoMonitor(enabled);
   }
   const {group, option} = input.dataset;
   if (group) change('monitor', {group, option, value: input.checked});
@@ -206,7 +206,7 @@ window.portVisibility = visible => {
   updates.visibility(visible);
 };
 window.portBattery = () => {
-  if (screen === 'settings' && !activeDialog()) showConfirmation(batteryDialog(), () => port.screenOff(true, true));
+  if (screen === 'settings' && !activeDialog()) showConfirmation(batteryDialog(), () => port.autoMonitor(true, true));
 };
 window.portError = toast;
 port.ready();

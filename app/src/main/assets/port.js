@@ -49,7 +49,7 @@ export const port = {
   /** @type {Window['AndroidPort']['screen']} */
   screen: (handleBack, view) => notify(bridge => bridge.screen(handleBack, view)),
   /** @param {boolean} enabled */
-  screenOff: (enabled, confirmed = false) => notify(bridge => bridge.screenOff(enabled, confirmed)),
+  autoMonitor: (enabled, confirmed = false) => notify(bridge => bridge.autoMonitor(enabled, confirmed)),
   notifications: enabled => notify(bridge => bridge.notifications(enabled)),
   floating: enabled => notify(bridge => bridge.floating(enabled)),
   refresh: () => notify(bridge => bridge.refresh()),

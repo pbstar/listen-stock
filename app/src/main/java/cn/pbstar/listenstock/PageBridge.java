@@ -33,9 +33,9 @@ final class PageBridge {
         page.onPage(() -> page.screen(handleBack, view));
     }
 
-    @JavascriptInterface public void screenOff(boolean enabled, boolean confirmed) {
+    @JavascriptInterface public void autoMonitor(boolean enabled, boolean confirmed) {
         page.onPage(() -> {
-            if (page.resumed()) permissions.screenOff(enabled, confirmed);
+            if (page.resumed()) permissions.autoMonitor(enabled, confirmed);
         });
     }
 
@@ -57,9 +57,7 @@ final class PageBridge {
         page.onPage(() -> {
             String response = null;
             try {
-                boolean monitoring = engine.needsBackground();
                 response = engine.change(action, data);
-                if (monitoring != engine.needsBackground() && (monitoring || page.resumed())) page.syncBackground();
             } catch (JSONException | RuntimeException e) {
                 Log.w("ListenStock", "页面操作失败", e);
             }

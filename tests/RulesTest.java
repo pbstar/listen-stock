@@ -1,6 +1,8 @@
 package cn.pbstar.listenstock;
 
+import java.time.LocalDate;
 import java.time.ZonedDateTime;
+import java.util.function.Predicate;
 
 public final class RulesTest {
     public static void main(String[] args) {
@@ -8,6 +10,37 @@ public final class RulesTest {
         usQuoteAge();
         alarms();
         output();
+        sessions();
+        openings();
+    }
+
+    private static void sessions() {
+        assert !TradingHours.open(-1);
+        assert !TradingHours.open(9 * 60 + 14);
+        assert TradingHours.open(9 * 60 + 15);
+        assert TradingHours.open(11 * 60 + 30);
+        assert !TradingHours.open(11 * 60 + 31);
+        assert !TradingHours.open(12 * 60 + 59);
+        assert TradingHours.open(13 * 60);
+        assert TradingHours.open(15 * 60);
+        assert !TradingHours.open(15 * 60 + 1);
+    }
+
+    private static void openings() {
+        ZonedDateTime day = ZonedDateTime.parse("2026-12-18T00:00:00+08:00[Asia/Shanghai]");
+        Predicate<LocalDate> trading = date -> date.getDayOfWeek().getValue() <= 5
+                && !date.equals(day.plusDays(3).toLocalDate());
+        ZonedDateTime morning = day.plusHours(9).plusMinutes(15);
+        ZonedDateTime afternoon = day.plusHours(13);
+        long next = morning.plusDays(4).toInstant().toEpochMilli();
+        assert TradingHours.nextOpening(morning.minusSeconds(1), false, trading) == morning.toInstant().toEpochMilli();
+        assert TradingHours.nextOpening(morning, false, trading) == afternoon.toInstant().toEpochMilli();
+        assert TradingHours.nextOpening(day.plusHours(12), false, trading) == afternoon.toInstant().toEpochMilli();
+        assert TradingHours.nextOpening(morning, true, trading) == next;
+        assert TradingHours.nextOpening(afternoon, false, trading) == next;
+        assert TradingHours.nextOpening(day.plusHours(16), false, trading) == next;
+        assert TradingHours.nextOpening(day.plusDays(1), false, trading) == next;
+        assert TradingHours.nextOpening(day.plusDays(3).plusHours(10), false, trading) == next;
     }
 
     private static void quoteAge() {

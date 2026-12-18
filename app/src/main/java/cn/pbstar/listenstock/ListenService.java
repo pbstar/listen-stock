@@ -23,6 +23,17 @@ public final class ListenService extends Service {
     private static final int TIMEOUT_ID = 3;
     private MarketEngine engine;
 
+    static boolean start(Context context) {
+        try {
+            context.startForegroundService(new Intent(context, ListenService.class));
+            return true;
+        } catch (IllegalStateException | SecurityException e) {
+            Log.w("ListenStock", "系统拒绝启动后台监听", e);
+            Toast.makeText(context, "系统限制了后台运行，请打开摸鱼听盘", Toast.LENGTH_LONG).show();
+            return false;
+        }
+    }
+
     @Override public void onCreate() {
         super.onCreate();
         NotificationManager manager = getSystemService(NotificationManager.class);
@@ -33,6 +44,7 @@ public final class ListenService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && STOP.equals(intent.getAction())) {
+            engine.pauseToday();
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -44,11 +56,7 @@ public final class ListenService extends Service {
             Toast.makeText(this, "系统限制了后台运行，当前仅前台更新", Toast.LENGTH_LONG).show();
             return START_NOT_STICKY;
         }
-        if (!engine.needsBackground()) {
-            stopSelf();
-            return START_NOT_STICKY;
-        }
-        engine.background(this);
+        engine.serviceChanged(this);
         return START_NOT_STICKY;
     }
 
@@ -68,7 +76,7 @@ public final class ListenService extends Service {
                 .setSmallIcon(R.drawable.quote_mark).setContentIntent(open(this, false))
                 .setOnlyAlertOnce(true).setOngoing(true).setShowWhen(false).setCategory(Notification.CATEGORY_SERVICE)
                 .addAction(new Notification.Action.Builder(
-                        Icon.createWithResource(this, R.drawable.quote_mark), "停止", stop).build())
+                        Icon.createWithResource(this, R.drawable.quote_mark), "今日停止", stop).build())
                 .build();
     }
 
@@ -128,7 +136,7 @@ public final class ListenService extends Service {
     }
 
     @Override public void onDestroy() {
-        engine.background(null);
+        engine.serviceChanged(null);
         super.onDestroy();
     }
 
