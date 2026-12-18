@@ -26,7 +26,6 @@ final class TickerText extends TextView {
         setEllipsize(null);
         setTextSize(15);
         setTextColor(0xff262a43);
-        setMaxWidth(Math.round(400 * getResources().getDisplayMetrics().density));
         scroll.setInterpolator(new LinearInterpolator());
         scroll.addUpdateListener(a -> scrollTo((int) a.getAnimatedValue(), 0));
     }

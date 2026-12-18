@@ -21,6 +21,7 @@ final class FloatingCard extends LinearLayout {
     private boolean moved, dragging;
 
     private final TickerText content;
+    private final ImageView collapse;
     private IntConsumer move;
     private Runnable toggle;
 
@@ -41,9 +42,13 @@ final class FloatingCard extends LinearLayout {
         icon.setContentDescription("摸鱼听盘");
         addView(icon, dp(38), dp(38));
         content = new TickerText(context);
-        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT);
-        layout.setMargins(dp(8) - inset, dp(5), dp(14) + inset, dp(5));
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1);
+        layout.setMargins(dp(8) - inset, dp(5), 0, dp(5));
         addView(content, layout);
+        collapse = new ImageView(context);
+        collapse.setImageResource(R.drawable.collapse);
+        collapse.setScaleType(ImageView.ScaleType.CENTER);
+        addView(collapse, dp(38), dp(38));
     }
 
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
@@ -95,15 +100,16 @@ final class FloatingCard extends LinearLayout {
         setBackground(expanded ? new InsetDrawable(background(), inset) : null);
         // 背景的内缩不计入布局，避免展开时把浮窗重新撑高。
         setPadding(0, 0, 0, 0);
-        setContentDescription(text == null ? "查看听盘消息" : folded ? "展开播报" : "折叠播报");
+        setContentDescription(text == null ? "查看听盘消息" : folded ? "展开播报" : "收起播报");
         content.setVisibility(expanded ? VISIBLE : GONE);
+        collapse.setVisibility(content.getVisibility());
         if (expanded) content.show(text, startedAt, duration, position);
         else content.clear();
     }
 
     private GradientDrawable background() {
         GradientDrawable shape = new GradientDrawable();
-        shape.setColor(0xffffffff);
+        shape.setColor(0xe6ffffff);
         shape.setCornerRadius(dp(24));
         shape.setStroke(dp(1), 0xffe9eaf3);
         return shape;
