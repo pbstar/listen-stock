@@ -3,6 +3,7 @@ package cn.pbstar.listenstock;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
 import java.util.function.Consumer;
@@ -12,7 +13,7 @@ final class AlertPermissions {
     private final Activity activity;
     private final MarketEngine engine;
     private final Consumer<String> emit;
-    private boolean notifications, overlay, battery;
+    private boolean notifications, overlay, battery, exact;
 
     AlertPermissions(Activity activity, MarketEngine engine, Consumer<String> emit, Bundle saved) {
         this.activity = activity;
@@ -21,12 +22,14 @@ final class AlertPermissions {
         notifications = saved != null && saved.getBoolean("awaitingNotifications");
         overlay = saved != null && saved.getBoolean("awaitingOverlay");
         battery = saved != null && saved.getBoolean("awaitingBattery");
+        exact = saved != null && saved.getBoolean("awaitingExact");
     }
 
     void save(Bundle state) {
         state.putBoolean("awaitingNotifications", notifications);
         state.putBoolean("awaitingOverlay", overlay);
         state.putBoolean("awaitingBattery", battery);
+        state.putBoolean("awaitingExact", exact);
     }
 
     void notifications(boolean enabled) {
@@ -51,20 +54,28 @@ final class AlertPermissions {
         engine.publish();
     }
 
-    void screenOff(boolean enabled, boolean confirmed) {
-        if (!enabled || engine.screenOffAllowed()) {
-            engine.screenOff(enabled);
-            return;
-        }
-        if (!confirmed) {
-            emit.accept("window.portBattery()");
+    void autoMonitor(boolean enabled, boolean confirmed) {
+        if (!enabled) {
+            engine.setAutoMonitor(false);
             return;
         }
         try {
-            activity.startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
-            battery = true;
+            if (!engine.background.batteryAllowed()) {
+                if (!confirmed) {
+                    emit.accept("window.portBattery()");
+                    return;
+                }
+                activity.startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                battery = true;
+            } else if (!engine.background.exactAllowed()) {
+                activity.startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        Uri.parse("package:" + activity.getPackageName())));
+                exact = true;
+            } else {
+                engine.setAutoMonitor(true);
+            }
         } catch (ActivityNotFoundException | SecurityException e) {
-            emit.accept("window.portError('请在系统设置中为摸鱼听盘选择「不优化」或「允许后台耗电」，再开启此开关')");
+            emit.accept("window.portError('请在系统设置中允许后台耗电及精确定时，再开启此开关')");
         }
     }
 
@@ -77,9 +88,12 @@ final class AlertPermissions {
             engine.setFloating(allowed);
             if (!allowed) emit.accept("window.portError('未获得悬浮窗权限，浮窗播报未开启')");
         }
-        if (battery && !engine.screenOff(true)) {
-            emit.accept("window.portError('未检测到后台耗电授权，锁屏持续监听未开启')");
+        notifications = overlay = false;
+        if (battery || exact) {
+            boolean denied = !engine.background.batteryAllowed() || (exact && !engine.background.exactAllowed());
+            battery = exact = false;
+            if (denied) emit.accept("window.portError('授权未完成，后台持续监听未开启')");
+            else autoMonitor(true, true);
         }
-        notifications = overlay = battery = false;
     }
 }

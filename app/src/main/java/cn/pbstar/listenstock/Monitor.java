@@ -66,7 +66,7 @@ final class Monitor {
         if (!now.date.equals(date)) reset();
         date = now.date;
         JSONArray alerts = new JSONArray();
-        if (!now.open || !book.needsBackground()) return alerts;
+        if (!now.open || !book.hasMonitors()) return alerts;
         checkAlerts(alerts, quotes, now);
         timed.append(alerts, quotes, now, requested);
         book.record(alerts);

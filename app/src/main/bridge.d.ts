@@ -19,7 +19,7 @@ interface Window {
     floating(enabled: boolean): void;
     refresh(): void;
     update(action: 'check' | 'download' | 'cancel' | 'install' | 'skip' | 'later'): void;
-    screenOff(enabled: boolean, confirmed: boolean): void;
+    autoMonitor(enabled: boolean, confirmed: boolean): void;
     query(id: string, type: 'search' | 'detail' | 'minutes' | 'previous', key: string): void;
     change(id: string, action: 'addStock' | 'removeStock' | 'moveStock' | 'monitor' | 'voice' | 'alarm' | 'cancel' | 'read', data: string): void;
   };

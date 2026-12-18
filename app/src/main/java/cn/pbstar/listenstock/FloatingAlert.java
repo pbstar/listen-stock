@@ -22,7 +22,7 @@ final class FloatingAlert {
     private static final String KEY = "floatingAlert";
     private final Context app;
     private final SharedPreferences prefs;
-    private final FloatingSchedule schedule;
+    private boolean monitoring;
     private WindowManager windows;
     private FloatingCard card;
     private boolean enabled;
@@ -36,7 +36,6 @@ final class FloatingAlert {
     FloatingAlert(Context context) {
         app = context.getApplicationContext();
         prefs = app.getSharedPreferences("listen", Context.MODE_PRIVATE);
-        schedule = new FloatingSchedule(app, this::syncWindow);
         topOffset = dp(63);
     }
 
@@ -44,7 +43,7 @@ final class FloatingAlert {
 
     boolean enabled() { return enabled; }
 
-    boolean canDisplay() { return enabled && schedule.shouldShow(true) && allowed(); }
+    boolean canDisplay() { return monitoring && visiblePages == 0 && enabled && allowed(); }
 
     void setEnabled(boolean enabled) {
         prefs.edit().putBoolean(KEY, enabled).apply();
@@ -61,15 +60,19 @@ final class FloatingAlert {
     // 休市只隐藏窗口，保留用户的开关和拖动位置。
     void sync() {
         enabled = prefs.getBoolean(KEY, false) && allowed();
-        if (!enabled) {
-            folded = false;
-            schedule.setActive(false);
-        }
+        if (!enabled) folded = false;
+        syncWindow();
+    }
+
+    void monitoring(boolean running) {
+        if (monitoring == running) return;
+        monitoring = running;
+        sync();
     }
 
     void pageStarted() {
         visiblePages++;
-        schedule.setActive(false);
+        dismiss();
     }
 
     // 权限弹窗和分屏都可能让页面暂停，等页面完全不可见再显示浮窗。
@@ -77,12 +80,11 @@ final class FloatingAlert {
         visiblePages--;
         if (visiblePages > 0 || changingConfigurations) return;
         sync();
-        schedule.setActive(enabled);
     }
 
-    void syncWindow() {
-        if (!schedule.shouldShow(text != null)) dismiss();
-        else if (card == null && allowed()) show();
+    private void syncWindow() {
+        if (!canDisplay()) dismiss();
+        else if (card == null) show();
     }
 
     private void show() {

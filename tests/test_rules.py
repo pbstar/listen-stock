@@ -22,7 +22,7 @@ class ClientRules(unittest.TestCase):
         jdk = Path(os.environ["JAVA_HOME"]) / "bin" if os.getenv("JAVA_HOME") else Path()
         with tempfile.TemporaryDirectory() as out:
             subprocess.run([jdk / "javac", "-encoding", "UTF-8", "-d", out, source / "QuoteTime.java",
-                            source / "Playback.java", "tests/RulesTest.java"], check=True)
+                            source / "Playback.java", source / "TradingHours.java", "tests/RulesTest.java"], check=True)
             subprocess.run([jdk / "java", "-ea", "-cp", out, "cn.pbstar.listenstock.RulesTest"], check=True)
 
     def test_sector_catalog(self):

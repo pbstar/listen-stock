@@ -95,7 +95,7 @@ final class WatchBook {
         for (int i = 0; i < pending.length(); i++) target.add(pending.optJSONObject(i).optString("code"));
     }
 
-    boolean needsBackground() {
+    boolean hasMonitors() {
         for (String key : GROUPS) if (monitors(key)) return true;
         return false;
     }

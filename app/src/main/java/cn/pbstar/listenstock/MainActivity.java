@@ -30,7 +30,6 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
     private AppUpdater updater;
     private boolean handlesBack;
     private boolean ready;
-    private boolean backgroundFailed;
     private boolean resumed;
     private AlertPermissions permissions;
     private String quoteView = "mine";
@@ -117,7 +116,6 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         emit("window.portConfig(" + JSONObject.quote(engine.config()) + ")");
         ready = true;
         engine.publish();
-        if (backgroundFailed) warnBackground();
         openMessages();
         if (resumed) updater.attach(this);
     }
@@ -182,25 +180,7 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         openMessages();
         if (ready) emit("window.portVisibility(true)");
         if (ready) updater.attach(this);
-        syncBackground();
     }
-
-    void syncBackground() {
-        backgroundFailed = false;
-        Intent service = new Intent(this, ListenService.class);
-        if (!engine.needsBackground()) {
-            stopService(service);
-            return;
-        }
-        try {
-            startForegroundService(service);
-        } catch (IllegalStateException | SecurityException e) {
-            backgroundFailed = true;
-            if (ready) warnBackground();
-        }
-    }
-
-    private void warnBackground() { emit("window.portError('系统限制了后台运行，当前仅前台更新')"); }
 
     @Override protected void onPause() {
         resumed = false;

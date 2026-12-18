@@ -62,7 +62,7 @@ final class Announcer implements SpeechOutput.Events {
         drained = null;
     }
 
-    // 最后一个闹钟已移除，等本轮播完再停服务。通话或引擎持续不可用时避免无限等待。
+    // 休市或最后一个闹钟移除时，等本轮播完再停服务。通话或引擎持续不可用时避免无限等待。
     void drain(Runnable done) {
         cancelDrain();
         drained = done;
