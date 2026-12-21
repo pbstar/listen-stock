@@ -112,23 +112,21 @@ final class MarketFeed {
     }
 
     private JSONObject china(Set<String> codes, MarketTime now) throws IOException, JSONException {
+        if (now.morningAuction) return MarketApi.quotes(codes, true, now);
         JSONObject rows;
         try {
-            rows = MarketApi.quotes(codes, now.morningAuction, now);
+            rows = MarketApi.quotes(codes, false, now);
         } catch (IOException e) {
-            if (now.morningAuction) throw e;
-            rows = new JSONObject();
+            return MarketApi.quotes(codes, true, now);
         }
+        if (rows.length() == codes.size()) return rows;
+        // 新浪只返回部分标的时，用腾讯补缺。补查失败仍保留已取得的报价。
         Set<String> missing = new LinkedHashSet<>(codes);
-        for (String code : codes) if (rows.has(code)) missing.remove(code);
-        if (!missing.isEmpty() && !now.morningAuction) {
-            try {
-                JSONObject fallback = MarketApi.quotes(missing, true, now);
-                for (String code : missing) rows.put(code, fallback.optJSONObject(code));
-            } catch (IOException e) {
-                if (rows.length() == 0) throw e;
-            }
-        }
+        missing.removeIf(rows::has);
+        try {
+            JSONObject fallback = MarketApi.quotes(missing, true, now);
+            for (String code : missing) rows.put(code, fallback.optJSONObject(code));
+        } catch (IOException ignored) { }
         return rows;
     }
 

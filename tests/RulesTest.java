@@ -11,6 +11,7 @@ public final class RulesTest {
         alarms();
         output();
         sessions();
+        timedReports();
         openings();
     }
 
@@ -24,6 +25,28 @@ public final class RulesTest {
         assert TradingHours.open(13 * 60);
         assert TradingHours.open(15 * 60);
         assert !TradingHours.open(15 * 60 + 1);
+    }
+
+    private static void timedReports() {
+        ZonedDateTime day = ZonedDateTime.parse("2026-12-18T00:00:00+08:00[Asia/Shanghai]");
+        long morning = day.plusHours(9).plusMinutes(30).toInstant().toEpochMilli();
+        long afternoon = day.plusHours(13).toInstant().toEpochMilli();
+        assert TradingHours.sessionStart(day, -1) == 0;
+        assert TradingHours.sessionStart(day, 9 * 60 + 29) == 0;
+        assert TradingHours.sessionStart(day, 9 * 60 + 30) == morning;
+        assert TradingHours.sessionStart(day, 12 * 60) == 0;
+        assert TradingHours.sessionStart(day, 13 * 60) == afternoon;
+        assert TradingHours.sessionStart(day, 15 * 60 + 1) == 0;
+        long interval = 15 * 60_000L;
+        assert TradingHours.deadline(morning, 0, 0, 15) == 0;
+        assert TradingHours.deadline(morning, morning, 0, 0) == 0;
+        assert TradingHours.deadline(morning + interval - 1, morning, 0, 15) == 0;
+        assert TradingHours.deadline(morning + interval, morning, 0, 15) == morning + interval;
+        assert TradingHours.deadline(morning + 3 * interval + 123, morning, 0, 15) == morning + 3 * interval;
+        assert TradingHours.deadline(afternoon, afternoon, morning, 15) == 0;
+        long changed = afternoon + 60_000;
+        assert TradingHours.deadline(afternoon + interval, afternoon, changed, 15) == 0;
+        assert TradingHours.deadline(changed + interval, afternoon, changed, 15) == changed + interval;
     }
 
     private static void openings() {

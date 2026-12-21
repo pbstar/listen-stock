@@ -99,9 +99,10 @@ final class MarketRequests {
             return;
         }
         try {
-            if (market == Market.CHINA) rows = chinaSnapshot(rows, requested, end);
-            else cache(market, rows, requested, end);
-            if (market == Market.CHINA && rows.length() > 0) process.accept(rows, end, requested);
+            if (market == Market.CHINA) {
+                JSONObject fresh = chinaSnapshot(rows, requested, end);
+                if (fresh.length() > 0) process.accept(fresh, end, requested);
+            } else cache(market, rows, requested, end);
         } catch (JSONException e) {
             Log.w("ListenStock", "行情格式异常", e);
         }
@@ -114,17 +115,15 @@ final class MarketRequests {
     private JSONObject chinaSnapshot(JSONObject rows, Set<String> requested, MarketTime now) throws JSONException {
         JSONObject saved = state.getJSONObject("quotes");
         JSONObject fresh = new JSONObject();
-        long start = now.sessionStart == null ? 0 : now.cn.with(now.sessionStart).toInstant().toEpochMilli();
-        long current = now.cn.toInstant().toEpochMilli();
         for (String code : requested) {
             JSONObject old = saved.optJSONObject(code);
             JSONObject q = rows.optJSONObject(code);
             long stamp = q == null ? 0 : q.optLong("timestamp");
-            if (!QuoteTime.accept(stamp, current, old == null ? 0 : old.optLong("timestamp"))) {
+            if (!QuoteTime.accept(stamp, now.millis, old == null ? 0 : old.optLong("timestamp"))) {
                 if (old != null) old.put("stale", true);
                 continue;
             }
-            boolean usable = !now.open || QuoteTime.fresh(stamp, current, start);
+            boolean usable = !now.open || QuoteTime.fresh(stamp, now.millis, now.sessionStart);
             if (usable) fresh.put(code, q);
             saved.put(code, q.put("stale", !usable));
         }
