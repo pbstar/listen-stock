@@ -37,8 +37,9 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
-        engine = ((ListenApp) getApplication()).engine;
-        updater = ((ListenApp) getApplication()).updater;
+        ListenApp app = (ListenApp) getApplication();
+        engine = app.engine;
+        updater = app.updater;
         permissions = new AlertPermissions(this, engine, this::emit, saved);
         page = new WebView(this);
         getWindow().setStatusBarColor(PAGE_COLOR);
@@ -110,7 +111,11 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         });
     }
 
-    boolean resumed() { return resumed; }
+    void onForeground(Runnable action) {
+        onPage(() -> {
+            if (resumed) action.run();
+        });
+    }
 
     void pageReady() {
         emit("window.portConfig(" + JSONObject.quote(engine.config()) + ")");
@@ -178,8 +183,10 @@ public final class MainActivity extends Activity implements MarketEngine.Listene
         permissions.confirm();
         engine.attach(this);
         openMessages();
-        if (ready) emit("window.portVisibility(true)");
-        if (ready) updater.attach(this);
+        if (ready) {
+            emit("window.portVisibility(true)");
+            updater.attach(this);
+        }
     }
 
     @Override protected void onPause() {

@@ -34,21 +34,15 @@ final class PageBridge {
     }
 
     @JavascriptInterface public void autoMonitor(boolean enabled, boolean confirmed) {
-        page.onPage(() -> {
-            if (page.resumed()) permissions.autoMonitor(enabled, confirmed);
-        });
+        page.onForeground(() -> permissions.autoMonitor(enabled, confirmed));
     }
 
     @JavascriptInterface public void notifications(boolean enabled) {
-        page.onPage(() -> {
-            if (page.resumed()) permissions.notifications(enabled);
-        });
+        page.onForeground(() -> permissions.notifications(enabled));
     }
 
     @JavascriptInterface public void floating(boolean enabled) {
-        page.onPage(() -> {
-            if (page.resumed()) permissions.floating(enabled);
-        });
+        page.onForeground(() -> permissions.floating(enabled));
     }
 
     @JavascriptInterface public void refresh() { page.onPage(engine::refresh); }

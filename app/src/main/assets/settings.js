@@ -49,7 +49,7 @@ export function pickInterval(s, key, change) {
 export function batteryDialog() {
   return confirmDialog('开启后台持续监听？',
     `<strong>在「所有应用」中找到「摸鱼听盘」</strong>
-    选择「不优化耗电」或「允许后台耗电」。锁屏监听会增加耗电。若系统要求允许「闹钟和提醒」，仅用于开盘唤醒，不会响铃。`, '去设置');
+    选择「不优化」或「允许后台耗电」。锁屏监听会增加耗电。「闹钟和提醒」权限仅用于开盘唤醒，不会响铃。`, '去设置');
 }
 
 export function settings(s) {
