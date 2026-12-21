@@ -1,4 +1,5 @@
-.tip { margin: 0 4px 8px; }
+.monitor-hours { margin: 0 4px 8px; }
+.settings-warning { color: #b45309; }
 .group > label { padding-block: 14px; }
 .monitor fieldset {
   min-width: 0;
@@ -8,17 +9,14 @@
   border-top: 1px solid var(--edge);
 }
 .monitor fieldset:disabled { display: none; }
-.monitor fieldset label { padding-block: 10px; }
+.monitor fieldset > .line { padding-block: 10px; }
 .interval { margin-bottom: 10px; }
 .interval .picker { width: 100%; font-size: 14px; }
 .interval b { font-weight: 500; color: var(--accent); }
-.interval > small { margin-top: 6px; }
-.alarm-link {
-  width: 100%;
-  text-align: left;
-  padding: 10px 0;
-  border-radius: 0;
-  font-weight: 400;
-}
-.alarm-link:active { background: var(--tint); }
-.alarm-link .icon { width: 18px; height: 18px; color: var(--muted); transform: rotate(-90deg); }
+.settings-link { width: 100%; text-align: left; padding: 0; overflow-wrap: anywhere; }
+.settings-link .icon { width: 18px; height: 18px; color: var(--muted); transform: rotate(-90deg); }
+.monitor .settings-link { border-radius: 0; font-weight: 400; }
+.monitor .settings-link:active { background: var(--tint); }
+#checkUpdate > span:first-child { flex: 1; font-size: 16px; font-weight: 600; }
+#checkUpdate small { margin-top: 2px; }
+#updateStatus { max-width: 55%; font-size: var(--label); text-align: right; }

@@ -1,10 +1,21 @@
 import {alarmSummary} from './alarms.js';
 import {openPicker, picker} from './picker.js';
-import {confirmDialog, el, field, header, icon, updateHtml} from './ui.js';
+import {confirmDialog, el, field, header, icon} from './ui.js';
 
-function option(key, item, title, hint = '') {
+function switchPanel(key, title, hint = '', options = '') {
+  const binding = options ? `data-group="${key}" data-option="enabled"` : `id="${key}"`;
+  const subtitle = hint ? `<small>${hint}</small>` : `<small id="${key}Hint" role="status"></small>`;
+  return `<section class="panel monitor group">
+    <label class="line"><h2>${title}${subtitle}</h2>
+      <input type="checkbox" role="switch" ${binding}>
+    </label>
+    ${options ? `<fieldset id="${key}Options" aria-label="${title}监控">${options}</fieldset>` : ''}
+  </section>`;
+}
+
+function option(key, item, title, hint) {
   return `<label class="line">
-    <span>${title}${hint ? `<small>${hint}</small>` : ''}</span>
+    <span>${title}<small>${hint}</small></span>
     <input type="checkbox" data-group="${key}" data-option="${item}">
   </label>`;
 }
@@ -13,30 +24,21 @@ function timedOption(groups, key) {
   const hint = key === 'sectors' ? '按涨跌幅播报前 3 名和后 3 名' : '逐一播报涨跌幅';
   const trigger = picker(key, groups[key] + '播报间隔', {value: '', title: '播报间隔'}, '<b></b>');
   return option(key, 'timed', '定时播报', hint) +
-    `<div class="interval" id="${key}Interval" hidden>
-      ${trigger}
-      <small>从 09:30 和 13:00 开始计时。盘中开启或调整间隔后重新计时。</small>
-    </div>`;
+    `<div class="interval" id="${key}Interval" hidden>${trigger}</div>`;
 }
 
 function monitorPanel(s, key) {
   const {groups} = s;
-  const scope = {indices: '首页五大指数', sectors: '仅 A 股板块 ETF', mine: `共 ${s.book.stocks.length} 个自选标的`};
+  const scope = {indices: '首页五大指数', sectors: 'A 股板块 ETF', mine: ''};
   const {halfMinute, minute} = s.thresholds[key];
   const hint = `30 秒涨跌幅达 ${halfMinute}% 或 1 分钟达 ${minute}%`;
   const extra = key === 'mine' ?
-    option(key, 'large', '大单监控', '成交额突增且价格明显变动时提醒') +
-    option(key, 'lock', '封单监控', '涨跌停、开板或封单金额明显变化时提醒') +
-    `<button class="line alarm-link" data-act="alarms">
-      <span>价格闹钟<small id="alarmStatus"></small></span>${icon('down')}</button>` : '';
-  return `<section class="panel monitor group">
-    <label class="line"><h2>${groups[key]}<small>${scope[key]}</small></h2>
-      <input type="checkbox" role="switch" data-group="${key}" data-option="enabled">
-    </label>
-    <fieldset id="${key}Options" aria-label="${groups[key]}监控">
-      ${option(key, 'rapid', '快速涨跌', hint)}${timedOption(groups, key)}${extra}
-    </fieldset>
-  </section>`;
+    option(key, 'large', '大单监控', '成交额突增且价格明显变动') +
+    option(key, 'lock', '封单监控', '涨跌停、开板或封单金额异动') +
+    `<button class="line settings-link" data-act="alarms">
+      <span>价格闹钟<small id="alarmHint" role="status"></small></span>${icon('down')}</button>` : '';
+  return switchPanel(key, groups[key], scope[key],
+    option(key, 'rapid', '快速涨跌', hint) + timedOption(groups, key) + extra);
 }
 
 export function pickInterval(s, key, change) {
@@ -50,36 +52,27 @@ export function batteryDialog() {
     选择「不优化耗电」或「允许后台耗电」。锁屏监听会增加耗电。若系统要求允许「闹钟和提醒」，仅用于开盘唤醒，不会响铃。`, '去设置');
 }
 
-function switchPanel(id, title, hint) {
-  return `<section class="panel monitor group">
-    <label class="line"><h2>${title}<small>${hint}</small></h2>
-      <input type="checkbox" role="switch" id="${id}">
-    </label>
-  </section>`;
-}
-
 export function settings(s) {
   return header('设置') + `
     <h2 class="section-title">提醒方式</h2>
-    ${switchPanel('voice', '语音播报', '使用语音朗读行情提醒，与首页图标同步')}
-    ${switchPanel('floating', '浮窗播报', '在其他应用上方显示行情提醒悬浮球')}
-    ${switchPanel('notifications', '系统通知', '在通知栏显示行情提醒，支持手表等设备')}
-    <p class="tip" id="monitorTip" role="status"></p>
+    ${switchPanel('voice', '语音播报', '朗读行情提醒，耳机断开后自动关闭')}
+    ${switchPanel('notifications', '系统通知', '在通知栏显示行情提醒')}
+    ${switchPanel('floating', '浮窗播报')}
     <h2 class="section-title">后台运行</h2>
-    ${switchPanel('autoMonitor', '后台持续监听', '<span id="backgroundHint"></span>')}
+    ${switchPanel('autoMonitor', '后台持续监听')}
     <h2 class="section-title">分组监控</h2>
-    <p class="tip">仅在 A 股交易时段监控勾选的项目。</p>
+    <p class="monitor-hours">仅在 A 股交易时段监听</p>
     ${Object.keys(s.groups).map(key => monitorPanel(s, key)).join('')}
     <h2 class="section-title">关于</h2>
     <section class="panel">
-      <button class="line" id="checkUpdate" data-act="update" aria-haspopup="dialog">
+      <button class="line settings-link" id="checkUpdate" data-act="update" aria-haspopup="dialog">
         <span>检查更新<small id="installedVersion"></small></span>
         <span id="updateStatus" class="active"></span>${icon('down')}
       </button>
     </section>`;
 }
 
-export function syncSettings(s) {
+export function syncGroups(s) {
   const prefs = s.book.monitor;
   for (const [key, rule] of Object.entries(prefs)) {
     el(key + 'Options').toggleAttribute('disabled', !rule.enabled);
@@ -94,23 +87,43 @@ export function syncSettings(s) {
   }
 }
 
-export function monitorHint(s, screen = 'settings') {
-  if (s.monitoring) return '';
+function missingMineSetting(s) {
   const mine = s.book.monitor.mine;
-  if (mine.enabled && !s.book.stocks.length) return '请先将标的加入自选';
-  const path = screen === 'home' ? '设置 → ' : '';
-  if (mine.enabled && mine.alarm && !s.book.alarms.length) return `请在「${path}自选 → 价格闹钟」中添加闹钟`;
-  return `请在「${path}分组监控」中选择监控项目`;
+  if (!mine.enabled) return '';
+  if (!s.book.stocks.length) return 'stocks';
+  if (!s.monitoring && mine.alarm && !s.book.alarms.length) return 'alarm';
+  return '';
+}
+
+export function homeMonitorHint(s) {
+  if (s.monitoring) return '';
+  const missing = missingMineSetting(s);
+  if (missing === 'stocks') return '请先将标的加入自选';
+  if (missing === 'alarm') return '请在「设置 → 自选 → 价格闹钟」中添加闹钟';
+  return '请在「设置 → 分组监控」中选择监控项目';
+}
+
+function setHint(key, description, prompt = '') {
+  const node = el(key + 'Hint');
+  const text = prompt || description;
+  if (node.textContent !== text) node.textContent = text;
+  node.classList.toggle('settings-warning', !!prompt);
 }
 
 export function updateSettings(s) {
-  for (const id of ['autoMonitor', 'notifications', 'voice', 'floating']) {
-    /** @type {HTMLInputElement} */ (el(id)).checked = id === 'voice' ? s.book.voice : s[id];
+  const {voice, stocks} = s.book;
+  const {notifications, floating, autoMonitor, pausedToday} = s;
+  for (const [id, enabled] of Object.entries({voice, notifications, floating, autoMonitor})) {
+    const input = /** @type {HTMLInputElement} */ (el(id));
+    if (input.checked !== enabled) input.checked = enabled;
   }
-  const reminders = s.book.voice || s.floating || s.notifications || s.autoMonitor;
-  const hint = s.floating && !s.autoMonitor ? '浮窗播报需开启「后台持续监听」' : '';
-  updateHtml(el('monitorTip'), reminders ? monitorHint(s) || hint : '');
-  el('backgroundHint').textContent = s.pausedToday ? '今日已停止，下个交易日自动恢复' :
-    '开盘自动启动，锁屏继续监听，休市自动停止';
-  el('alarmStatus').textContent = alarmSummary(s);
+  const paused = autoMonitor && pausedToday;
+  const background = autoMonitor ? '开盘自动启动，锁屏继续监听，休市停止' : '仅在应用前台监听';
+  setHint('autoMonitor', background, paused ? '今日已停止，下个交易日自动恢复' : '');
+  const floatingHint = !autoMonitor ? '需开启「后台持续监听」' : paused ? '今日已暂停，下个交易日恢复' : '';
+  setHint('floating', '在其他应用上方显示行情提醒', floating ? floatingHint : '');
+
+  const missing = missingMineSetting(s);
+  setHint('mine', `共 ${stocks.length} 个自选标的`, missing === 'stocks' ? '请先将标的加入自选' : '');
+  setHint('alarm', alarmSummary(s), missing === 'alarm' ? '请添加价格闹钟' : '');
 }

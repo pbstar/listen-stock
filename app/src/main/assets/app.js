@@ -4,7 +4,7 @@ import {home, updateHome} from './home.js';
 import {openGlobal} from './global.js';
 import {detail, openDetail} from './detail.js';
 import {setupUpdates} from './update.js';
-import {batteryDialog, monitorHint, pickInterval, settings, syncSettings, updateSettings} from './settings.js';
+import {batteryDialog, homeMonitorHint, pickInterval, settings, syncGroups, updateSettings} from './settings.js';
 import {addAlarm, alarms, deleteAlarm, openAlarmForm, pickStock, updateAlarms} from './alarms.js';
 import {activeDialog, navigation} from './navigation.js';
 import {resetSearch, stockActions} from './stocks.js';
@@ -48,7 +48,7 @@ function render() {
     el('rows').scrollTop = offsets[view.tab];
   }
   if (screen === 'settings') {
-    syncSettings(state);
+    syncGroups(state);
     updateSettings(state);
   }
   if (screen === 'manage') updateManage(state);
@@ -90,7 +90,7 @@ function saveSort(key, value) {
 
 async function change(action, data) {
   const ok = await port.change(action, data);
-  if (action === 'monitor' && screen === 'settings') syncSettings(state);
+  if (action === 'monitor' && screen === 'settings') syncGroups(state);
   if (action === 'monitor' && screen === 'alarms') updateAlarms(state);
   if (ok === undefined) toast('保存超时，请先核对结果，避免重复操作');
   else if (!ok) toast('未能确认保存结果，请先核对设置');
@@ -100,7 +100,7 @@ async function change(action, data) {
 async function toggleVoice() {
   const enabled = !state.book.voice;
   if (!await change('voice', {enabled})) return;
-  const hint = enabled && screen === 'home' && monitorHint(state, screen);
+  const hint = enabled && screen === 'home' && homeMonitorHint(state);
   if (hint) return toast('语音已开启，' + hint);
   toast(enabled ? '已开启监控语音播报' : '已关闭语音播报');
 }

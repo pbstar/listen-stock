@@ -1,8 +1,3 @@
-#checkUpdate { width: 100%; padding: 0; text-align: left; overflow-wrap: anywhere; }
-#checkUpdate > span:first-child { flex: 1; font-size: 16px; font-weight: 600; }
-#checkUpdate small { margin-top: 2px; }
-#checkUpdate .icon { width: 18px; height: 18px; color: var(--muted); transform: rotate(-90deg); }
-#updateStatus { max-width: 55%; font-size: var(--label); text-align: right; }
 #updateDialog form { overflow-wrap: anywhere; }
 #updateDialog ul {
   padding-left: 20px;
