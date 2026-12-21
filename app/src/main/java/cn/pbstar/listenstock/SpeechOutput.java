@@ -41,8 +41,8 @@ final class SpeechOutput {
     private String current;
     private long sequence;
 
-    SpeechOutput(Context context, Events events, AudioManager audio) {
-        this.audio = audio;
+    SpeechOutput(Context context, Events events) {
+        audio = context.getSystemService(AudioManager.class);
         this.context = context;
         this.events = events;
         wake = context.getSystemService(PowerManager.class)
@@ -79,8 +79,7 @@ final class SpeechOutput {
         }
         if (engine == null) {
             int token = ++generation;
-            wake.acquire(START_MS + 1_000L);
-            main.postDelayed(timeout, START_MS);
+            scheduleTimeout(START_MS);
             engine = new TextToSpeech(context, status -> main.post(() -> initialize(token, status)));
         }
         return ready;
@@ -110,10 +109,15 @@ final class SpeechOutput {
         events.next();
     }
 
+    private void scheduleTimeout(int millis) {
+        main.removeCallbacks(timeout);
+        wake.acquire(millis + 1_000L);
+        main.postDelayed(timeout, millis);
+    }
+
     void speak(String text) {
         current = String.valueOf(++sequence);
-        wake.acquire(START_MS + 1_000L);
-        main.postDelayed(timeout, START_MS);
+        scheduleTimeout(START_MS);
         if (engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, current) == TextToSpeech.ERROR) {
             recover("提交播报失败");
         }
@@ -121,9 +125,7 @@ final class SpeechOutput {
 
     private void started(String id) {
         if (!id.equals(current)) return;
-        main.removeCallbacks(timeout);
-        wake.acquire(31_000L);
-        main.postDelayed(timeout, 30_000);
+        scheduleTimeout(30_000);
         checkMode();
         if (id.equals(current)) events.started();
     }
@@ -141,7 +143,6 @@ final class SpeechOutput {
 
     private void recover(String reason) {
         Log.w("ListenStock", reason + "，重建语音引擎");
-        stop();
         shutdown();
         defer();
         events.retry(reason);
@@ -169,7 +170,8 @@ final class SpeechOutput {
     }
 
     private void shutdown() {
-        clearCurrent();
+        if (current != null) stop();
+        else clearCurrent();
         generation++;
         ready = false;
         if (engine != null) engine.shutdown();
@@ -180,7 +182,6 @@ final class SpeechOutput {
         closed = true;
         audio.removeOnModeChangedListener(listener);
         main.removeCallbacksAndMessages(null);
-        stop();
         shutdown();
     }
 }

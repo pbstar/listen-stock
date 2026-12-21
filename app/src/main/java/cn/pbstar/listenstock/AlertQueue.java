@@ -88,11 +88,11 @@ final class AlertQueue {
         if (first.move == 0) return Collections.singletonList(first);
         List<Line> group = new ArrayList<>();
         group.add(first);
-        for (Line line : queue) {
-            if (first.sameMove(line)) group.add(line);
-        }
-        if (group.size() == 1) return group;
-        queue.removeIf(first::sameMove);
+        queue.removeIf(line -> {
+            if (!first.sameMove(line)) return false;
+            group.add(line);
+            return true;
+        });
         group.sort(Comparator.comparingDouble(line -> -Math.abs(line.move)));
         return group;
     }

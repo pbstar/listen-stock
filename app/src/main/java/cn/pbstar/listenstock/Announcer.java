@@ -1,7 +1,6 @@
 package cn.pbstar.listenstock;
 
 import android.content.Context;
-import android.media.AudioManager;
 import android.os.Handler;
 import android.os.Looper;
 import cn.pbstar.listenstock.AlertQueue.Line;
@@ -13,13 +12,11 @@ import org.json.JSONArray;
 final class Announcer implements SpeechOutput.Events {
     private static final int TOP_MOVES = 3;
     private static final long DRAIN_TIMEOUT_MS = 60_000L;
-    private final AudioManager audio;
     private final Context context;
     private final FloatingAlert floating;
     private final Runnable silentDone = this::completed;
     private SpeechOutput speech;
     private String sentence;
-    private boolean voice;
     private final Runnable update;
     private final Handler main = new Handler(Looper.getMainLooper());
     private Runnable drained;
@@ -34,15 +31,13 @@ final class Announcer implements SpeechOutput.Events {
         this.context = context;
         this.floating = floating;
         this.update = update;
-        audio = context.getSystemService(AudioManager.class);
     }
 
     private void setVoice(boolean enabled) {
-        if (voice == enabled) return;
-        voice = enabled;
+        if (enabled == (speech != null)) return;
         setStatus("");
         if (enabled) {
-            speech = new SpeechOutput(context, this, audio);
+            speech = new SpeechOutput(context, this);
         } else {
             closeSpeech();
             if (!playing.isEmpty() && !displaying) silent();

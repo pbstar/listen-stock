@@ -15,7 +15,7 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
 final class FloatingCard extends LinearLayout {
     private final int slop;
-    private final int inset;
+    private final InsetDrawable expandedBackground;
     private float start;
     private int top;
     private boolean moved, dragging;
@@ -29,7 +29,8 @@ final class FloatingCard extends LinearLayout {
         super(context);
         slop = ViewConfiguration.get(context).getScaledTouchSlop();
         // 只缩小可见部分，保留 38dp 的点击和拖动区域。
-        inset = dp(2);
+        int inset = dp(2);
+        expandedBackground = new InsetDrawable(background(), inset);
         setGravity(Gravity.CENTER_VERTICAL);
         ImageView icon = new ImageView(context);
         // 桌面图标的形状由系统决定，浮窗单独使用圆形背景。
@@ -97,7 +98,7 @@ final class FloatingCard extends LinearLayout {
 
     void render(String text, boolean folded, long startedAt, long duration, int position) {
         boolean expanded = text != null && !folded;
-        setBackground(expanded ? new InsetDrawable(background(), inset) : null);
+        setBackground(expanded ? expandedBackground : null);
         // 背景的内缩不计入布局，避免展开时把浮窗重新撑高。
         setPadding(0, 0, 0, 0);
         setContentDescription(text == null ? "查看听盘消息" : folded ? "展开播报" : "收起播报");
