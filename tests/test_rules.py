@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path("scripts").resolve()))
 from android_release import download_qr, verify_qr
 from cnb import ReleaseError, sha256
 from distribution import Distribution, pages, qr_name
-from release import inspect, publish, resume, verify_entry
+from release import arguments, inspect, publish, release_notes, resume, verify_entry, verify_remote
 
 
 class ClientRules(unittest.TestCase):
@@ -48,6 +48,25 @@ class ClientRules(unittest.TestCase):
                 self.assertEqual(row, peer)
 
 
+class ReleaseNotes(unittest.TestCase):
+    def test_publish_arguments(self):
+        for flags in ([], ["--publish-only"]):
+            with patch.object(sys, "argv", ["release.sh", "1.2", *flags, "第一条\n第二条"]):
+                self.assertEqual(arguments().notes, ["第一条", "第二条"])
+        with patch.object(sys, "argv", ["release.sh", "1.2", "--build-only"]):
+            self.assertIsNone(arguments().notes)
+
+    def test_lines(self):
+        self.assertEqual(release_notes(" 第一条 \r\n\n 第二条 "), ["第一条", "第二条"])
+        self.assertEqual(len(release_notes("a\n" * 100)), 100)
+        self.assertEqual(release_notes("a" * 8192), ["a" * 8192])
+
+    def test_invalid_notes(self):
+        for notes in ("  \n ", "a\n" * 101, "中" * 2731):
+            with self.subTest(length=len(notes)), self.assertRaises(ReleaseError):
+                release_notes(notes)
+
+
 class ReleaseRules(unittest.TestCase):
     url = "https://example.invalid/releases/1.2/app.apk"
 
@@ -73,6 +92,12 @@ class ReleaseRules(unittest.TestCase):
         self.files.pop(qr_name(self.meta))
         with self.assertRaises(ReleaseError):
             inspect(self.remote)
+
+    def test_remote_apk(self):
+        verify_remote(self.remote, self.meta)
+        for changed in (dict(sha256=sha256(b"bad")), dict(size=4)):
+            with self.subTest(changed=changed), self.assertRaises(ReleaseError):
+                verify_remote(self.remote, {**self.meta, **changed})
 
     def test_link_without_embedded_image(self):
         self.files["README.md"] = self.files["README.md"].replace(b"![", b"[")
@@ -107,7 +132,7 @@ class ReleaseRules(unittest.TestCase):
         plan = dict(publishedAt=self.meta["publishedAt"], releaseNotes=self.meta["releaseNotes"])
         with patch("release.plan_release", return_value=plan), patch("release.description", return_value="body"):
             with self.assertRaisesRegex(ReleaseError, "二维码"):
-                publish(build, "更新", dist)
+                publish(build, ["更新"], dist)
         dist.switch.assert_not_called()
 
     def test_cleanup_only_generated_images(self):

@@ -16,6 +16,13 @@ from cnb import Cnb, JSON_LIMIT, VERSION, ReleaseError, check_public, require, s
 from distribution import Distribution, pages, qr_name
 
 
+def release_notes(text):
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    require(lines, "请填写更新说明")
+    require(len(lines) <= 100 and len(text.encode()) <= 8192, "更新说明最多 100 条、8 KiB")
+    return lines
+
+
 def arguments():
     parser = argparse.ArgumentParser(prog="./release.sh", description=__doc__)
     modes = parser.add_mutually_exclusive_group()
@@ -34,7 +41,8 @@ def arguments():
     elif args.build_only:
         require(args.version and not args.notes, "用法 ./release.sh <版本号> --build-only")
     else:
-        require(args.version and args.notes and args.notes.strip(), "请提供版本名和更新说明，详见 --help")
+        require(args.version and args.notes, "请提供版本号和更新说明，详见 --help")
+        args.notes = release_notes(args.notes)
     require(args.version != PROBE_VERSION, f"{PROBE_VERSION} 仅用于下载探测")
     return args
 
@@ -50,10 +58,8 @@ def highest_remote(records, skip=None):
     return maximum
 
 
-def plan_release(build, notes, dist, existing):
+def plan_release(build, lines, dist, existing):
     plan = build.directory / "publish.json"
-    lines = [line.strip() for line in notes.splitlines() if line.strip()]
-    require(len(notes.encode()) <= 8192 and len(lines) <= 100, "更新说明最多 100 条、8 KiB")
     if not plan.exists():
         require(not existing, "远端已有同名版本，缺少本地发布记录，禁止复用")
         day = datetime.now(timezone(timedelta(hours=8))).date().isoformat()
@@ -74,10 +80,9 @@ def manifest(build, plan, url):
     return dict(result, apkUrl=url, publishedAt=plan["publishedAt"], releaseNotes=plan["releaseNotes"])
 
 
-def verify_remote(build, url):
-    data = build.cnb.apk(url)
-    require(len(data) == build.meta["size"] and sha256(data) == build.meta["sha256"],
-            "匿名下载的 APK 和本地文件不一致")
+def verify_remote(cnb, current):
+    data = cnb.apk(current["apkUrl"])
+    require(len(data) == current["size"] and sha256(data) == current["sha256"], "线上 APK 大小或摘要不符")
 
 
 def resume(build, item, plan, body):
@@ -102,11 +107,12 @@ def prepare(build, item, dist, plan):
     cnb = build.cnb
     try:
         url = cnb.publish(item, build.apk.name, build.data)
-        verify_remote(build, url)
         current = manifest(build, plan, url)
+        verify_remote(cnb, current)
         files = pages(current)
-        files[qr_name(current)] = download_qr(url)
-        verify_qr(files[qr_name(current)], url)
+        qr = download_qr(url)
+        verify_qr(qr, url)
+        files[qr_name(current)] = qr
         require(len(files["latest.json"]) <= JSON_LIMIT, "清单过大")
         records = cnb.records()
         require(highest_remote(records, build.tag) < build.meta["versionCode"], "存在版本号冲突")
@@ -133,7 +139,7 @@ def publish(build, notes, dist):
         require(item and not item["draft"], "当前清单与 Release 状态不符")
         url = dist.current["apkUrl"]
         require(dist.current == manifest(build, plan, url), "版本号已被其他发布占用")
-        verify_remote(build, url)
+        verify_remote(cnb, dist.current)
         files = pages(dist.current)
     else:
         require(dist.highest < code, "发布历史已有相同或更高版本号，请重新出包")
@@ -165,11 +171,9 @@ def verify_entry(cnb, current):
 
 def inspect(cnb):
     current = json.loads(cnb.raw("latest.json"))
-    url = current["apkUrl"]
-    data = cnb.apk(url)
-    require(len(data) == current["size"] and sha256(data) == current["sha256"], "线上 APK 校验失败")
+    verify_remote(cnb, current)
     verify_entry(cnb, current)
-    print(f"线上版本 {current['versionName']}（{current['versionCode']}）\nAPK {url}")
+    print(f"线上版本 {current['versionName']}（{current['versionCode']}）\nAPK {current['apkUrl']}")
     print(f"SHA-256 {current['sha256']}\n首页 {cnb.home}\n二维码 {qr_code(cnb)}")
 
 
