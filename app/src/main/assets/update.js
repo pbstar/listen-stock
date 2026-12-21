@@ -60,7 +60,7 @@ function downloading() {
 function ready() {
   return `<h2 id="updateTitle">新版本 ${esc(info.versionName)} 已下载</h2>
     ${info.message ? `<p class="danger">${esc(info.message)}</p>` : ''}
-    <p>安装会中断当前监听，完成后请重新打开摸鱼听盘。若系统要求授权，请允许来自此来源的应用。</p>
+    <p>安装会中断监听，完成后请重新打开摸鱼听盘。如需授权，请允许安装此来源的应用。</p>
     ${actions(`<button>稍后安装</button>
       <button class="primary" type="button" value="install">${info.message ? '继续安装' : '立即安装'}</button>`)}`;
 }
@@ -70,7 +70,7 @@ function content() {
   if (info.phase === 'downloading') return downloading();
   if (info.phase === 'ready') return ready();
   const titles = {
-    idle: '检查更新', checking: '正在检查更新…', latest: '已是最新版本', incompatible: '新版本与当前系统不兼容',
+    idle: '检查更新', checking: '正在检查更新…', latest: '已是最新版', incompatible: '新版本与当前系统不兼容',
     error: '更新失败', installing: '等待系统安装确认',
   };
   const retry = info.phase === 'error' ? '<button class="primary" type="button" value="check">重试</button>' : '';

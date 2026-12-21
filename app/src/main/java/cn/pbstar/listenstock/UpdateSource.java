@@ -41,16 +41,10 @@ final class UpdateSource {
     void download(UpdateRelease release, File destination, LongConsumer progress, BooleanSupplier cancelled)
             throws IOException {
         Transfer transfer = new Transfer(release.size, 180_000, progress, cancelled);
-        boolean complete = false;
-        try {
-            save(transfer, release, destination);
-            transfer.checkActive();
-            verify(release, destination);
-            transfer.checkActive();
-            complete = true;
-        } finally {
-            if (!complete && destination.exists()) destination.delete();
-        }
+        save(transfer, release, destination);
+        transfer.checkActive();
+        verify(release, destination);
+        transfer.checkActive();
     }
 
     private void save(Transfer transfer, UpdateRelease release, File destination) throws IOException {

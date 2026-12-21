@@ -36,10 +36,7 @@ final class AppUpdater {
         source = new UpdateSource(context);
         installer = new UpdateInstaller(context);
         directory = new File(context.getCacheDir(), "updates");
-        release = history.cached();
-        restore();
-        File keep = phase == Phase.READY ? file(release) : null;
-        worker.execute(() -> clean(keep));
+        useRelease(history.cached());
     }
 
     private File file(UpdateRelease item) { return new File(directory, item.sha256 + ".apk"); }
@@ -50,6 +47,15 @@ final class AppUpdater {
         for (File f : files) {
             if (!f.equals(keep)) f.delete();
         }
+    }
+
+    private void useRelease(UpdateRelease next) {
+        release = next;
+        received = 0;
+        message = null;
+        restore();
+        File keep = phase == Phase.READY ? file(release) : null;
+        worker.execute(() -> clean(keep));
     }
 
     private void restore() {
@@ -138,12 +144,7 @@ final class AppUpdater {
 
     private void checked(UpdateRelease next) {
         history.checked(next);
-        release = next;
-        received = 0;
-        message = null;
-        restore();
-        File keep = phase == Phase.READY ? file(next) : null;
-        worker.execute(() -> clean(keep));
+        useRelease(next);
         publish();
     }
 
