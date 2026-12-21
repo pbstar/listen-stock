@@ -33,6 +33,7 @@ const screens = {
   add: search,
   detail: () => detail(code),
 };
+const refreshers = {manage: updateManage, settings: updateSettings, alarms: updateAlarms};
 
 function render() {
   controller?.close();
@@ -47,12 +48,8 @@ function render() {
     if (view.tab === 'global') controller = openGlobal(state, view.global);
     el('rows').scrollTop = offsets[view.tab];
   }
-  if (screen === 'settings') {
-    syncGroups(state);
-    updateSettings(state);
-  }
-  if (screen === 'manage') updateManage(state);
-  if (screen === 'alarms') updateAlarms(state);
+  if (screen === 'settings') syncGroups(state);
+  refreshers[screen]?.(state);
   if (screen === 'detail') controller = openDetail(code, state);
   syncNavigation();
   updates.sync();
@@ -76,10 +73,8 @@ function sync() {
     updates.sync();
     return controller?.update(state);
   }
-  if (screen === 'manage') return updateManage(state);
-  if (screen === 'detail') controller.update(state);
-  if (screen === 'settings') updateSettings(state);
-  if (screen === 'alarms') updateAlarms(state);
+  if (screen === 'detail') return controller.update(state);
+  refreshers[screen]?.(state);
   if (screen === 'bell' && state.book.unread) updateMessages();
 }
 
@@ -88,12 +83,11 @@ function saveSort(key, value) {
   localStorage.setItem(key, value);
 }
 
-async function change(action, data) {
+async function change(action, data, onError = toast) {
   const ok = await port.change(action, data);
   if (action === 'monitor' && screen === 'settings') syncGroups(state);
   if (action === 'monitor' && screen === 'alarms') updateAlarms(state);
-  if (ok === undefined) toast('保存超时，请先核对结果，避免重复操作');
-  else if (!ok) toast('未能确认保存结果，请先核对设置');
+  if (!ok) onError(ok === undefined ? '保存超时，请先核对结果' : '未收到保存确认，请先核对结果');
   return !!ok;
 }
 
@@ -102,7 +96,7 @@ async function toggleVoice() {
   if (!await change('voice', {enabled})) return;
   const hint = enabled && screen === 'home' && homeMonitorHint(state);
   if (hint) return toast('语音已开启，' + hint);
-  toast(enabled ? '已开启监控语音播报' : '已关闭语音播报');
+  toast(enabled ? '语音播报已开启' : '语音播报已关闭');
 }
 
 /**

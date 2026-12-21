@@ -60,47 +60,39 @@ function render(model) {
   }
 }
 
-async function quote(model) {
-  if (model.loading) return;
+async function load(model, type) {
+  if (model.pending.has(type)) return;
   const open = model.state.open;
-  model.loading = true;
-  const result = await port.query('detail', model.code);
-  model.loading = false;
+  model.pending.add(type);
+  const result = await port.query(type, model.code);
+  model.pending.delete(type);
   if (!model.active) return;
-  if (model.visible && model.state.open !== open) return quote(model);
-  model.failed = !result;
-  if (result) model.full = result;
-  render(model);
-}
-
-async function minutes(model) {
-  if (model.plotting) return;
-  const open = model.state.open;
-  model.plotting = true;
-  const raw = await port.query('minutes', model.code);
-  model.plotting = false;
-  if (!model.active) return;
-  if (model.visible && model.state.open !== open) return minutes(model);
-  model.stale = !raw;
-  if (raw) model.data = series(raw);
-  model.lastClose = NaN;
-  if (!model.data) el('chart').textContent = model.stale ? '分时获取失败，点右上角重试' : '暂无分时数据';
+  if (model.visible && model.state.open !== open) return load(model, type);
+  if (type === 'detail') {
+    model.failed = !result;
+    if (result) model.full = result;
+  } else {
+    model.stale = !result;
+    if (result) model.data = series(result);
+    model.lastClose = NaN;
+    if (!model.data) el('chart').textContent = model.stale ? '分时加载失败，点右上角重试' : '暂无分时数据';
+  }
   render(model);
 }
 
 export function openDetail(code, state) {
   const sector = state.catalog.sectors.find(item => item.cn === code);
-  const model = {code, state, sector, active: true, visible: true, full: null};
+  const model = {code, state, sector, active: true, visible: true, full: null, pending: new Set()};
   let quoteTimer, chartTimer;
   const pause = () => { clearInterval(quoteTimer); clearInterval(chartTimer); };
   function refresh() {
     pause();
     if (!model.visible) return;
-    quote(model);
-    minutes(model);
+    load(model, 'detail');
+    load(model, 'minutes');
     if (!model.state.open) return;
-    quoteTimer = setInterval(quote, 15000, model);
-    chartTimer = setInterval(minutes, 30000, model);
+    quoteTimer = setInterval(load, 15000, model, 'detail');
+    chartTimer = setInterval(load, 30000, model, 'minutes');
   }
   render(model);
   refresh();

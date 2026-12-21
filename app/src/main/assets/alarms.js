@@ -18,7 +18,7 @@ export function alarmSummary(s) {
 export function alarms() {
   return header('价格闹钟') + `
     <section class="panel monitor">
-      <label class="line"><h2>启用价格闹钟<small>到达目标价后提醒一次，触发后自动移除</small></h2>
+      <label class="line"><h2>启用价格闹钟<small>到价提醒一次，随后自动移除</small></h2>
         <input type="checkbox" role="switch" id="alarmSwitch" data-group="mine" data-option="alarm">
       </label>
     </section>
@@ -35,10 +35,11 @@ function targetText(s, alarm) {
 
 function alarmRow(s, alarm, current) {
   const distance = current > 0 ? (alarm.target / current - 1) * 100 : null;
+  const change = pct(distance);
   const target = targetText(s, alarm);
   return `<div class="line alarm-row">
     <span class="${alarm.above ? 'rise' : 'fall'}">${target}</span>
-    <span class="${pctTone(distance)}" aria-label="距目标价 ${pct(distance)}">${pct(distance)}</span>
+    <span class="${pctTone(distance)}" aria-label="距目标价 ${change}">${change}</span>
     ${action('cancel', '删除' + target + '的闹钟', esc(alarm.id), 'aria-haspopup="dialog"')}</div>`;
 }
 
@@ -58,7 +59,7 @@ function alarmList(s) {
     grouped.get(alarm.code).push(alarm);
   }
   if (!grouped.size) {
-    const hint = s.book.stocks.length ? '点击下方「添加闹钟」设置目标价' : '请先在首页添加自选标的';
+    const hint = s.book.stocks.length ? '点「添加闹钟」设置目标价' : '请先在首页添加自选标的';
     return `<div class="empty">${icon('bell')}<h2>暂无价格闹钟</h2><p>${hint}</p></div>`;
   }
   return s.book.stocks.filter(item => grouped.has(item.code))
@@ -159,13 +160,12 @@ export async function addAlarm(s, change) {
     return;
   }
   dialog.setAttribute('aria-busy', 'true');
-  const ok = await change('alarm', draft);
+  const ok = await change('alarm', draft, message => {
+    if (dialog.open && dialog.isConnected) el('alarmError').textContent = message;
+    else toast(message);
+  });
   dialog.removeAttribute('aria-busy');
-  if (!dialog.open || !dialog.isConnected) return;
-  if (!ok) {
-    el('alarmError').textContent = '未能确认保存结果，请先核对闹钟列表';
-    return;
-  }
+  if (!ok || !dialog.open || !dialog.isConnected) return;
   dialog.close();
   toast('已添加价格闹钟');
 }
