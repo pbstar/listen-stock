@@ -12,6 +12,7 @@
   overflow-wrap: anywhere;
 }
 .metrics small { margin-bottom: 4px; white-space: nowrap; }
+#chart { user-select: none; }
 #chart .line:first-child { margin-bottom: 12px; }
 .plot { width: 100%; display: block; overflow: visible; touch-action: pan-y; }
 .plot > * { pointer-events: none; }
@@ -23,7 +24,7 @@
 .plot .ratio-base { stroke: var(--accent); stroke-dasharray: 4 3; }
 .plot .cursor { stroke: #8d89bd; stroke-dasharray: 2 2; }
 .plot rect { fill: currentColor; opacity: .64; }
-.plot text { fill: var(--muted); font-size: 10px; user-select: none; }
+.plot text { fill: var(--muted); font-size: 10px; }
 .times, .legend, .reading { font-size: var(--caption); color: var(--muted); }
 .legend { display: flex; align-items: center; }
 .legend span::before {
