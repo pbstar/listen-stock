@@ -44,10 +44,13 @@
   margin-right: 5px;
 }
 .reading {
-  display: flex;
+  display: grid;
+  /* 时间、现价、涨跌幅、均价、成交额、额比。空值也占位，滑动时各列不移位。 */
+  grid-template-columns: 2.6em 3.7em 4em 4.7em 4.6em 5.2em;
   justify-content: space-between;
   align-items: center;
-  gap: 4px;
+  column-gap: 3px;
+  text-align: left;
   white-space: nowrap;
   overflow-x: auto;
   line-height: 22px;
@@ -55,11 +58,12 @@
   border-radius: 10px;
   padding: 6px;
   margin-top: 12px;
-  font-size: clamp(11px, 3.1vw, 13px);
+  font-size: clamp(10.5px, 3vw, 13px);
   color: var(--ink);
 }
-.reading span:empty { display: none; }
+.reading:has([hidden]) { grid-template-columns: 2.6em 4.4em 4em 5.6em 5.2em; }
+.reading span { overflow-x: auto; }
 @media (max-width: 370px) {
   .metrics { gap: 12px 4px; }
-  .reading { margin-inline: -6px; }
+  .reading { margin-inline: -6px; column-gap: 2px; }
 }
